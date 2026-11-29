@@ -123,5 +123,12 @@ export const bookmarkAPI = {
 };
 
 export const analyticsAPI = {
- dashboard: () => api.get("/admin/analytics"),
+  dashboard: () => api.get("/admin/analytics"),
+};
+
+export const activityAPI = {
+  list: (limit = 100, offset = 0) =>
+    api.get("/admin/activity/login", { params: { limit, offset } }),
+  exportXlsx: () =>
+    api.get("/admin/activity/login/export", { responseType: "blob" }),
 };

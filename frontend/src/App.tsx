@@ -84,6 +84,7 @@ const DashboardPage = lazy(() => import("./pages/DashboardPage"));
 const AdminYearbooksPage = lazy(() => import("./pages/admin/AdminYearbooksPage"));
 const AdminStudentsPage = lazy(() => import("./pages/admin/AdminStudentsPage"));
 const AdminAnalyticsPage = lazy(() => import("./pages/admin/AdminAnalyticsPage"));
+const LoginActivityPage = lazy(() => import("./pages/LoginActivityPage"));
 const BookmarksPage = lazy(() => import("./pages/BookmarksPage"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 
@@ -141,6 +142,9 @@ function App() {
  } />
  <Route path="/admin/analytics" element={
  <Suspense fallback={<LoadingFallback />}><AdminAnalyticsPage /></Suspense>
+ } />
+ <Route path="/admin/login-activity" element={
+ <Suspense fallback={<LoadingFallback />}><LoginActivityPage /></Suspense>
  } />
  <Route path="*" element={
  <Suspense fallback={<LoadingFallback />}><NotFoundPage /></Suspense>

@@ -52,6 +52,16 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Keep only 90 days of login activity.
+	go func() {
+		handler.PruneLoginEvents(context.Background(), pool, logger)
+		ticker := time.NewTicker(24 * time.Hour)
+		defer ticker.Stop()
+		for range ticker.C {
+			handler.PruneLoginEvents(context.Background(), pool, logger)
+		}
+	}()
+
 	// Initialize services
 	authService := service.NewAuthService(cfg, pool)
 	yearbookService := service.NewYearbookService(pool)
@@ -65,6 +75,7 @@ func main() {
 	searchHandler := handler.NewSearchHandler(searchService)
 	healthHandler := handler.NewHealthHandler(cfg)
 	analyticsHandler := handler.NewAnalyticsHandler(pool)
+	activityHandler := handler.NewActivityHandler(pool)
 	bookmarkHandler := handler.NewBookmarkHandler()
 	uploadHandler := handler.NewUploadHandler(immichService)
 
@@ -145,6 +156,8 @@ func main() {
 				r.Post("/admin/upload/student-photo/{student_id}", uploadHandler.UploadStudentPhoto)
 				r.Post("/admin/upload/yearbook-cover/{yearbook_id}", uploadHandler.UploadYearbookCover)
 				r.Get("/admin/analytics", analyticsHandler.Dashboard)
+				r.Get("/admin/activity/login", activityHandler.List)
+				r.Get("/admin/activity/login/export", activityHandler.Export)
 			})
 		})
 	})

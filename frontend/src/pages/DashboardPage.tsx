@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { BookOpen, Users, BarChart3, Settings, Plus } from "lucide-react";
+import { BookOpen, Users, BarChart3, Settings, Plus, Activity } from "lucide-react";
 import { useAuthStore } from "../store/auth";
 
 export default function DashboardPage() {
@@ -72,6 +72,17 @@ export default function DashboardPage() {
  <div>
  <p className="font-semibold text-text">View Analytics</p>
  <p className="text-text-muted text-sm">Track engagement</p>
+ </div>
+ </div>
+ </Link>
+ <Link to="/admin/login-activity" className="card group">
+ <div className="flex items-center gap-3">
+ <div className="w-10 h-10 rounded-md bg-primary-subtle flex items-center justify-center group-hover:bg-primary/30 transition-colors">
+ <Activity className="w-5 h-5 text-text" />
+ </div>
+ <div>
+ <p className="font-semibold text-text">Login Activity</p>
+ <p className="text-text-muted text-sm">Review OTP attempts and exports</p>
  </div>
  </div>
  </Link>
