@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useParams, Link } from "react-router-dom";
 import { lazy, Suspense } from "react";
-import { ArrowLeft, ZoomIn, LayoutGrid, Search } from "lucide-react";
+import { ArrowLeft, ZoomIn, LayoutGrid, Search, Download } from "lucide-react";
 import { playPageFlip } from "../lib/sound";
 import type { FlipBookController } from "../components/FlipBookScene";
 import { withSize } from "../lib/assetUrl";
@@ -34,6 +34,7 @@ export default function FlipBookPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [zoomPage, setZoomPage] = useState<number | null>(null);
   const [gridOpen, setGridOpen] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [textureManager, setTextureManager] = useState<PageTextureManager | null>(null);
   const [preload, setPreload] = useState({ loaded: 0, total: 0 });
@@ -51,6 +52,30 @@ export default function FlipBookPage() {
 
   const goNext = useCallback(() => controllerRef.current?.next(), []);
   const goPrev = useCallback(() => controllerRef.current?.prev(), []);
+
+  const downloadPdf = useCallback(async () => {
+    if (!year) return;
+    setExportingPdf(true);
+    try {
+      const API_URL = import.meta.env.VITE_API_URL || "";
+      const token = JSON.parse(localStorage.getItem("yearbook-auth") || "{}").state?.accessToken;
+      const res = await fetch(`${API_URL}/api/v1/export/yearbook/${year}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error("export failed");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `yearbook-${year}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } finally {
+      setExportingPdf(false);
+    }
+  }, [year]);
   // Jump to a 1-based page chosen from the grid overview.
   const jumpToPage = useCallback(
     (page: number) => {
@@ -243,13 +268,24 @@ export default function FlipBookPage() {
               Thamrin Digital Yearbook
             </span>
           </Link>
-          <Link
-            to="/"
-            className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Back
-          </Link>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={downloadPdf}
+              disabled={exportingPdf}
+              title="Download full yearbook PDF"
+              className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-600 hover:text-slate-900 disabled:opacity-50"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {exportingPdf ? "Preparing…" : "PDF"}
+            </button>
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back
+            </Link>
+          </div>
         </div>
       </div>
 

@@ -133,6 +133,7 @@ func main() {
 			r.Get("/flipbook/years", flipbookHandler.ListYears)
 			r.Get("/flipbook/{year}", flipbookHandler.GetFlipbookPages)
 			r.Get("/flipbook/{year}/students", flipbookHandler.GetStudentsByPage)
+			r.Get("/export/yearbook/{year}", flipbookHandler.ExportPDF)
 
 			// Search
 			r.Get("/search", searchHandler.Search)
