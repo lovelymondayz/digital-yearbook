@@ -58,8 +58,12 @@ export default function HomePage() {
     <div className="min-h-screen flex flex-col">
       {/* Hero Section */}
       <section className="relative border-b border-border bg-surface">
-        <div className="h-1 w-full bg-gradient-to-r from-primary via-primary-hover to-transparent" />
-        <div className="max-w-6xl mx-auto px-4 md:px-8 py-14 md:py-20">
+        <img
+          src="/header-mainpage.jpeg"
+          alt="Thamrin University graduates — Every Journey Has a Story"
+          className="block w-full h-auto object-cover"
+        />
+        <div className="max-w-6xl mx-auto px-4 md:px-8 py-10 md:py-14">
           <div className="max-w-2xl">
             <div className="flex items-center gap-3 mb-4">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-primary bg-primary-subtle border border-primary/20 rounded-md px-3 py-1">

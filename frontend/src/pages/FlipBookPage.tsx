@@ -314,12 +314,12 @@ export default function FlipBookPage() {
 
       {/* Bottom toolbar — all controls in one row */}
       {bookPages.length > 0 && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2">
+        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex max-w-[calc(100vw-1rem)] flex-wrap items-center justify-center gap-2 px-2 md:bottom-4 md:flex-nowrap md:px-0">
           <div className="w-px h-6 bg-border mx-1" />
 
           <button
             onClick={goPrev}
-            className="rounded-full bg-surface-alt/90 hover:bg-surface-alt border border-border px-3 py-2 text-sm transition-colors"
+            className="rounded-full bg-surface-alt/90 hover:bg-surface-alt border border-border px-4 py-3 text-sm min-h-[44px] transition-colors md:px-3 md:py-2"
             aria-label="Previous page"
           >
             Previous
@@ -331,7 +331,7 @@ export default function FlipBookPage() {
 
           <button
             onClick={goNext}
-            className="rounded-full bg-surface-alt/90 hover:bg-surface-alt border border-border px-3 py-2 text-sm transition-colors"
+            className="rounded-full bg-surface-alt/90 hover:bg-surface-alt border border-border px-4 py-3 text-sm min-h-[44px] transition-colors md:px-3 md:py-2"
             aria-label="Next page"
           >
             Next
@@ -346,13 +346,13 @@ export default function FlipBookPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search..."
-              className="rounded-full bg-surface-alt/90 border border-border pl-8 pr-3 py-1.5 text-xs text-text placeholder:text-text-subtle focus:outline-none focus:border-primary w-32"
+              className="rounded-full bg-surface-alt/90 border border-border pl-8 pr-3 py-2.5 text-xs text-text placeholder:text-text-subtle focus:outline-none focus:border-primary w-28 min-h-[44px] md:w-32 md:py-1.5"
             />
           </div>
 
           <button
             onClick={() => setZoomPage(currentPage)}
-            className="p-2 rounded-lg bg-surface-alt/90 hover:bg-surface-alt border border-border transition-colors"
+            className="p-3 min-h-[44px] min-w-[44px] rounded-lg bg-surface-alt/90 hover:bg-surface-alt border border-border transition-colors md:p-2"
             title="Zoom into this page"
             aria-label="Zoom into this page"
           >
@@ -361,7 +361,7 @@ export default function FlipBookPage() {
 
           <button
             onClick={() => setGridOpen(true)}
-            className="p-2 rounded-lg bg-surface-alt/90 hover:bg-surface-alt border border-border transition-colors"
+            className="p-3 min-h-[44px] min-w-[44px] rounded-lg bg-surface-alt/90 hover:bg-surface-alt border border-border transition-colors md:p-2"
             title="View all pages"
             aria-label="View all pages"
           >

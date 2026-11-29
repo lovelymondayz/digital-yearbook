@@ -1,8 +1,76 @@
-import { lazy, Suspense } from "react";
-import { Routes, Route } from "react-router-dom";
+import { lazy, Suspense, useEffect } from "react";
+import { Routes, Route, useLocation } from "react-router-dom";
 import Layout from "./components/Layout";
 import HomePage from "./pages/HomePage";
 import FlipBookRouter from "./components/FlipBookRouter";
+
+const SITE_NAME = "Thamrin University Digital Yearbook";
+
+const ROUTE_META: { match: (path: string) => boolean; title: string; description: string }[] = [
+  {
+    match: (p) => p === "/",
+    title: "Home",
+    description: "Thamrin University digital yearbook — browse class albums and student profiles in an immersive flipbook.",
+  },
+  {
+    match: (p) => p.startsWith("/yearbook/"),
+    title: "Yearbook Flipbook",
+    description: "Read the Thamrin University yearbook flipbook, page by page.",
+  },
+  {
+    match: (p) => p.startsWith("/student/"),
+    title: "Student Profile",
+    description: "Student profile from the Thamrin University digital yearbook.",
+  },
+  {
+    match: (p) => p === "/search",
+    title: "Search",
+    description: "Search students and yearbooks at Thamrin University.",
+  },
+  {
+    match: (p) => p === "/bookmarks",
+    title: "Bookmarks",
+    description: "Saved yearbook pages from Thamrin University.",
+  },
+  {
+    match: (p) => p === "/dashboard",
+    title: "Dashboard",
+    description: "Your Thamrin University digital yearbook dashboard.",
+  },
+  {
+    match: (p) => p.startsWith("/admin/"),
+    title: "Admin",
+    description: "Administration for the Thamrin University digital yearbook.",
+  },
+];
+
+function setMeta(attr: "name" | "property", key: string, content: string) {
+  let el = document.head.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`);
+  if (!el) {
+    el = document.createElement("meta");
+    el.setAttribute(attr, key);
+    document.head.appendChild(el);
+  }
+  el.content = content;
+}
+
+function RouteMeta() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const entry = ROUTE_META.find((m) => m.match(pathname)) ?? {
+      title: "Digital Yearbook",
+      description: "Thamrin University digital yearbook.",
+    };
+    const title = `${entry.title} | ${SITE_NAME}`;
+    document.title = title;
+    setMeta("name", "description", entry.description);
+    setMeta("property", "og:title", title);
+    setMeta("property", "og:description", entry.description);
+    setMeta("property", "og:site_name", SITE_NAME);
+    setMeta("name", "twitter:card", "summary_large_image");
+  }, [pathname]);
+  return null;
+}
 
 // Lazy-loaded pages — code-split for faster initial load
 const YearbookPage = lazy(() => import("./pages/YearbookPage"));
@@ -20,6 +88,8 @@ const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 function App() {
   // v1.3 — page-turn sound fix: resume AudioContext on user gesture
   return (
+ <>
+ <RouteMeta />
  <Routes>
  {/* Full-canvas flipbook route — no Navbar/Footer */}
  <Route path="/yearbook/:year" element={
@@ -61,6 +131,7 @@ function App() {
  } />
  </Route>
  </Routes>
+ </>
  );
 }
 
