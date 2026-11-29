@@ -178,8 +178,9 @@ export default function FlipBookPage() {
         const manager = new PageTextureManager(blobs);
         manager.setPageList(urls);
 
-        // Decode the opening spread before revealing the book, so the first
-        // paint already shows real pages instead of the blank material.
+        // Decode the cover and the opening spread before revealing the book,
+        // so the first paint shows real pages instead of blank material.
+        await manager.ensureWindow(1);
         await manager.ensureWindow(2);
 
         if (cancelled) {
@@ -204,9 +205,12 @@ export default function FlipBookPage() {
 
   // Handle page change from 3D book
   const handlePageChange = useCallback((page: number) => {
-    setCurrentPage(page);
+    // The 3D book reports a 0-based sheet index; page 0 is the cover, which
+    // the UI labels as page 1. Mobile already reports a 1-based page number.
+    const displayPage = isDesktop && page === 0 ? 1 : page;
+    setCurrentPage(displayPage);
     playPageFlip(0.3);
-  }, []);
+  }, [isDesktop]);
 
   const hasPages = (data?.pages.length ?? 0) > 0;
 
@@ -259,12 +263,12 @@ export default function FlipBookPage() {
         }}
         onPointerUp={(e) => {
           const down = pointerDownRef.current;
-          pointerDownRef.current = null;
           if (!down) return;
           const dx = e.clientX - down.x;
           const dy = e.clientY - down.y;
           const dist = Math.hypot(dx, dy);
-          // Horizontal swipe on mobile → flip page
+          // Horizontal swipe on mobile → flip page. Keep pointerDownRef intact
+          // until click so a drag cannot also open the zoom overlay.
           if (
             !isDesktop &&
             dist > 30 &&
@@ -276,13 +280,14 @@ export default function FlipBookPage() {
           }
         }}
         onClick={(e) => {
+          const down = pointerDownRef.current;
+          pointerDownRef.current = null;
           if (swipeRef.current) {
             swipeRef.current = false;
             return;
           }
-          const down = pointerDownRef.current;
-          pointerDownRef.current = null;
-          if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
+          if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6)
+            return;
           if (currentPage >= 1) setZoomPage(currentPage);
         }}
       >

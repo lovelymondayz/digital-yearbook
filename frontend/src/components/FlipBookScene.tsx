@@ -75,10 +75,10 @@ function Book({
     book.setPages([...textureManager.setPageList(pages)]);
 
     if (spread && !openedRef.current) {
-      // Open the book to progress 1 so both pages of the spread are visible
-      // from the first render. At progress 0 the library shows a lone cover.
+      // Start on the cover (library page 0). nextPage() opens the book to the
+      // 2-page spread on the first flip; do not skip the cover here.
       openedRef.current = true;
-      book.currentPage = 2;
+      book.currentPage = 0;
     }
 
     // Decode the opening spread before the loading screen goes away.
@@ -126,24 +126,15 @@ function Book({
     if (controllerRef) {
       controllerRef.current = {
         next: () => bookRef.current?.nextPage(),
-        prev: () => {
-          const instance = bookRef.current;
-          if (!instance) return;
-          // In spread mode the book stays open — never collapse back to a
-          // single-page cover.
-          if (spread && instance.currentPage <= 2) return;
-          instance.previousPage();
-        },
+        prev: () => bookRef.current?.previousPage(),
         jumpTo: (page: number) => {
           const instance = bookRef.current;
           if (!instance) return;
-          // A sheet holds two pages, so jump to the spread containing the
-          // requested page (even page numbers only).
-          const target = page % 2 === 0 ? page : page - 1;
-          // Spread mode never collapses to the lone cover at page 0.
-          const clamped = spread ? Math.max(2, target) : target;
-          if (clamped === instance.currentPage) return;
-          instance.currentPage = clamped;
+          // Display page 1 is the cover (library page 0). Every other sheet
+          // holds two pages, so jump to the even-numbered sheet containing it.
+          const target = page <= 1 ? 0 : page % 2 === 0 ? page : page - 1;
+          if (target === instance.currentPage) return;
+          instance.currentPage = target;
         },
       };
     }
