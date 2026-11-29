@@ -98,58 +98,54 @@ func main() {
 			r.Post("/login", authHandler.Login)
 			r.Post("/refresh", authHandler.Refresh)
 			r.Post("/logout", authHandler.Logout)
+			r.Post("/otp/request", authHandler.RequestOTP)
+			r.Post("/otp/verify", authHandler.VerifyOTP)
 		})
 
-		// Public yearbook access
-		r.Get("/yearbooks", yearbookHandler.List)
-		r.Get("/yearbooks/{slug}", yearbookHandler.GetBySlug)
-		r.Get("/yearbooks/by-year/{year}", flipbookHandler.GetByYear)
-		r.Get("/yearbooks/{id}/pages", yearbookHandler.ListPages)
-		r.Get("/yearbooks/{id}/students", yearbookHandler.ListStudents)
-		r.Get("/yearbooks/{id}/students/{student_id}", yearbookHandler.GetStudent)
-
-		// Flipbook — public access by year
-		r.Get("/flipbook/years", flipbookHandler.ListYears)
-		r.Get("/flipbook/{year}", flipbookHandler.GetFlipbookPages)
-		r.Get("/flipbook/{year}/students", flipbookHandler.GetStudentsByPage)
+		// Images are loaded by <img> tags, which cannot send an Authorization
+		// header, so the asset proxy stays public. The app itself is gated.
 		r.Get("/flipbook/asset/{asset_id}", flipbookHandler.ProxyAsset)
 
-		// Search
-		r.Get("/search", searchHandler.Search)
-
-		// Protected routes
+		// Every route below this point requires a valid 6-hour token.
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.Auth(cfg, logger))
+
+			// Yearbook access
+			r.Get("/yearbooks", yearbookHandler.List)
+			r.Get("/yearbooks/{slug}", yearbookHandler.GetBySlug)
+			r.Get("/yearbooks/by-year/{year}", flipbookHandler.GetByYear)
+			r.Get("/yearbooks/{id}/pages", yearbookHandler.ListPages)
+			r.Get("/yearbooks/{id}/students", yearbookHandler.ListStudents)
+			r.Get("/yearbooks/{id}/students/{student_id}", yearbookHandler.GetStudent)
+
+			// Flipbook
+			r.Get("/flipbook/years", flipbookHandler.ListYears)
+			r.Get("/flipbook/{year}", flipbookHandler.GetFlipbookPages)
+			r.Get("/flipbook/{year}/students", flipbookHandler.GetStudentsByPage)
+
+			// Search
+			r.Get("/search", searchHandler.Search)
 
 			// Bookmarks
 			r.Post("/bookmarks", bookmarkHandler.Create)
 			r.Get("/bookmarks", bookmarkHandler.List)
 			r.Delete("/bookmarks/{id}", bookmarkHandler.Delete)
-		})
 
-		// Admin routes
-		r.Group(func(r chi.Router) {
-			r.Use(middleware.Auth(cfg, logger))
-			r.Use(middleware.RequireRole("super_admin", "admin", "editor"))
-
-			// Yearbook management
-			r.Post("/admin/yearbooks", yearbookHandler.AdminCreate)
-			r.Put("/admin/yearbooks/{id}", yearbookHandler.AdminUpdate)
-			r.Delete("/admin/yearbooks/{id}", yearbookHandler.AdminDelete)
-			r.Post("/admin/yearbooks/{id}/publish", yearbookHandler.AdminPublish)
-			r.Post("/admin/yearbooks/{id}/archive", yearbookHandler.AdminArchive)
-
-			// Student management
-			r.Post("/admin/students", yearbookHandler.AdminCreateStudent)
-			r.Delete("/admin/students/{student_id}", yearbookHandler.AdminDeleteStudent)
-
-			// Image upload (Immich)
-			r.Post("/admin/upload/image", uploadHandler.UploadImage)
-			r.Post("/admin/upload/student-photo/{student_id}", uploadHandler.UploadStudentPhoto)
-			r.Post("/admin/upload/yearbook-cover/{yearbook_id}", uploadHandler.UploadYearbookCover)
-
-			// Analytics
-			r.Get("/admin/analytics", analyticsHandler.Dashboard)
+			// Admin routes
+			r.Group(func(r chi.Router) {
+				r.Use(middleware.RequireRole("super_admin", "admin", "editor"))
+				r.Post("/admin/yearbooks", yearbookHandler.AdminCreate)
+				r.Put("/admin/yearbooks/{id}", yearbookHandler.AdminUpdate)
+				r.Delete("/admin/yearbooks/{id}", yearbookHandler.AdminDelete)
+				r.Post("/admin/yearbooks/{id}/publish", yearbookHandler.AdminPublish)
+				r.Post("/admin/yearbooks/{id}/archive", yearbookHandler.AdminArchive)
+				r.Post("/admin/students", yearbookHandler.AdminCreateStudent)
+				r.Delete("/admin/students/{student_id}", yearbookHandler.AdminDeleteStudent)
+				r.Post("/admin/upload/image", uploadHandler.UploadImage)
+				r.Post("/admin/upload/student-photo/{student_id}", uploadHandler.UploadStudentPhoto)
+				r.Post("/admin/upload/yearbook-cover/{yearbook_id}", uploadHandler.UploadYearbookCover)
+				r.Get("/admin/analytics", analyticsHandler.Dashboard)
+			})
 		})
 	})
 

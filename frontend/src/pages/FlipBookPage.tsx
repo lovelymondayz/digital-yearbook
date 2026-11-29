@@ -123,9 +123,11 @@ export default function FlipBookPage() {
     const load = async () => {
       try {
         const API_URL = import.meta.env.VITE_API_URL || "";
+        const token = JSON.parse(localStorage.getItem("yearbook-auth") || "{}").state?.accessToken;
+        const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
 
         if (!year) {
-          const yearsRes = await fetch(`${API_URL}/api/v1/flipbook/years`);
+          const yearsRes = await fetch(`${API_URL}/api/v1/flipbook/years`, { headers: authHeaders });
           if (yearsRes.ok) {
             const years = await yearsRes.json();
             if (Array.isArray(years) && years.length > 0) {
@@ -133,14 +135,14 @@ export default function FlipBookPage() {
                 (a: { year: number }, b: { year: number }) => b.year - a.year
               );
               const latestYear = years[0].year;
-              const res = await fetch(`${API_URL}/api/v1/flipbook/${latestYear}`);
+              const res = await fetch(`${API_URL}/api/v1/flipbook/${latestYear}`, { headers: authHeaders });
               if (res.ok) {
                 setData(await res.json());
               }
             }
           }
         } else {
-          const res = await fetch(`${API_URL}/api/v1/flipbook/${year}`);
+          const res = await fetch(`${API_URL}/api/v1/flipbook/${year}`, { headers: authHeaders });
           if (res.ok) {
             setData(await res.json());
           }

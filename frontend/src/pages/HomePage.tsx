@@ -32,7 +32,10 @@ export default function HomePage() {
     setError(null);
     try {
       const API_URL = import.meta.env.VITE_API_URL || "";
-      const res = await fetch(`${API_URL}/api/v1/flipbook/years`);
+      const token = JSON.parse(localStorage.getItem("yearbook-auth") || "{}").state?.accessToken;
+      const res = await fetch(`${API_URL}/api/v1/flipbook/years`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (!res.ok) {
         throw new Error(`Server returned ${res.status}`);
       }

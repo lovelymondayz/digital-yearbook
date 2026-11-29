@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect } from "react";
-import { Routes, Route, useLocation } from "react-router-dom";
+import type { ReactNode } from "react";
+import { Routes, Route, useLocation, Navigate } from "react-router-dom";
+import { useAuthStore } from "./store/auth";
 import Layout from "./components/Layout";
 import HomePage from "./pages/HomePage";
 import FlipBookRouter from "./components/FlipBookRouter";
@@ -85,11 +87,22 @@ const AdminAnalyticsPage = lazy(() => import("./pages/admin/AdminAnalyticsPage")
 const BookmarksPage = lazy(() => import("./pages/BookmarksPage"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 
+function AuthGate({ children }: { children: ReactNode }) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const { pathname } = useLocation();
+  const publicPaths = ["/login", "/admin/login", "/admin/register"];
+  if (!isAuthenticated && !publicPaths.includes(pathname)) {
+    return <Navigate to="/login" replace />;
+  }
+  return <>{children}</>;
+}
+
 function App() {
   // v1.3 — page-turn sound fix: resume AudioContext on user gesture
   return (
  <>
  <RouteMeta />
+ <AuthGate>
  <Routes>
  {/* Full-canvas flipbook route — no Navbar/Footer */}
  <Route path="/yearbook/:year" element={
@@ -111,6 +124,9 @@ function App() {
  <Route path="/dashboard" element={
  <Suspense fallback={<LoadingFallback />}><DashboardPage /></Suspense>
  } />
+ <Route path="/login" element={
+ <Suspense fallback={<LoadingFallback />}><LoginPage /></Suspense>
+ } />
  <Route path="/admin/login" element={
  <Suspense fallback={<LoadingFallback />}><LoginPage /></Suspense>
  } />
@@ -131,6 +147,7 @@ function App() {
  } />
  </Route>
  </Routes>
+ </AuthGate>
  </>
  );
 }

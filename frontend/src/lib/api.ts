@@ -58,8 +58,12 @@ export const authAPI = {
  refresh: (refresh_token: string) =>
  api.post("/auth/refresh", { refresh_token }),
  logout: (refresh_token: string) =>
- api.post("/auth/logout", { refresh_token }),
-};
+   api.post("/auth/logout", { refresh_token }),
+ requestOtp: (nim: string, email: string) =>
+   api.post("/auth/otp/request", { nim, email }),
+ verifyOtp: (nim: string, email: string, code: string) =>
+   api.post("/auth/otp/verify", { nim, email, code }),
+ };
 
 export const yearbookAPI = {
  list: (universityId?: string) =>

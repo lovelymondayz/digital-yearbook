@@ -20,6 +20,11 @@ type Config struct {
 	AllowedOrigins []string
 	ImmichURL    string
 	ImmichAPIKey string
+	SMTPHost     string
+	SMTPPort     int
+	SMTPUser     string
+	SMTPPass     string
+	SMTPFrom     string
 	LogLevel     slog.Level
 }
 
@@ -29,6 +34,8 @@ func Load() *Config {
 	port, _ := strconv.Atoi(getEnv("PORT", "8080"))
 	accessMin, _ := strconv.Atoi(getEnv("JWT_ACCESS_EXPIRY_MINUTES", "15"))
 	refreshDays, _ := strconv.Atoi(getEnv("JWT_REFRESH_EXPIRY_DAYS", "7"))
+
+	smtpPort, _ := strconv.Atoi(getEnv("SMTP_PORT", "587"))
 
 	level := slog.LevelInfo
 	if getEnv("LOG_LEVEL", "info") == "debug" {
@@ -47,9 +54,14 @@ func Load() *Config {
 			getEnv("FRONTEND_URL", "http://localhost:5173"),
 			getEnv("FRONTEND_URL_PROD", "https://yearbook.arjism.com"),
 		},
-		ImmichURL:    getEnv("IMMICH_URL", "https://storage.arjism.com"),
-		ImmichAPIKey: getEnv("IMMICH_API_KEY", ""),
-		LogLevel:     level,
+		ImmichURL:     getEnv("IMMICH_URL", "https://storage.arjism.com"),
+		ImmichAPIKey:  getEnv("IMMICH_API_KEY", ""),
+		SMTPHost:      getEnv("SMTP_HOST", "smtp.gmail.com"),
+		SMTPPort:      smtpPort,
+		SMTPUser:      getEnv("SMTP_USER", ""),
+		SMTPPass:      getEnv("SMTP_PASS", ""),
+		SMTPFrom:      getEnv("SMTP_FROM", getEnv("SMTP_USER", "")),
+		LogLevel:      level,
 	}
 }
 

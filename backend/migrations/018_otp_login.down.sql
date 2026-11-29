@@ -1,0 +1,7 @@
+DROP TABLE IF EXISTS login_events;
+ALTER TABLE users DROP COLUMN IF EXISTS otp_attempts;
+ALTER TABLE users DROP COLUMN IF EXISTS otp_expires_at;
+ALTER TABLE users DROP COLUMN IF EXISTS otp_hash;
+DROP INDEX IF EXISTS idx_users_nim;
+ALTER TABLE users ADD CONSTRAINT users_email_key UNIQUE (email);
+ALTER TABLE users DROP COLUMN IF EXISTS nim;
