@@ -173,7 +173,7 @@ export default function LoginPage() {
       </div>
 
       {/* ── Right: graduation picture ─────────────────────────────── */}
-      <div className="relative w-full lg:w-1/2 min-h-[60vh] lg:min-h-screen flex-none">
+      <div className="relative w-full lg:w-1/2 min-h-[60vh] lg:min-h-screen flex-none hidden lg:block">
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
