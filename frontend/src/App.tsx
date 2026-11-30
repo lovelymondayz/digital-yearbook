@@ -69,7 +69,9 @@ function RouteMeta() {
     setMeta("property", "og:title", title);
     setMeta("property", "og:description", entry.description);
     setMeta("property", "og:site_name", SITE_NAME);
+    setMeta("property", "og:image", "/thamrin-logo.png");
     setMeta("name", "twitter:card", "summary_large_image");
+    setMeta("name", "twitter:image", "/thamrin-logo.png");
   }, [pathname]);
   return null;
 }
