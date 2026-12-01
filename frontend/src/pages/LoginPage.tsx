@@ -49,9 +49,9 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-bg flex flex-col lg:flex-row">
+    <div className="h-screen bg-bg flex flex-col lg:flex-row overflow-hidden">
       {/* ── Left: login form (purpose) ─────────────────────────────── */}
-      <div className="w-full lg:w-1/2 flex flex-col items-center justify-center px-6 py-12 sm:px-12">
+      <div className="w-full lg:w-2/5 flex flex-col items-center justify-center px-6 py-8 sm:px-12">
         <div className="w-full max-w-sm">
           {/* Brand masthead */}
           <div className="flex items-center justify-center lg:justify-start">
@@ -173,7 +173,7 @@ export default function LoginPage() {
       </div>
 
       {/* ── Right: graduation picture ─────────────────────────────── */}
-      <div className="relative w-full lg:w-1/2 min-h-[60vh] lg:min-h-screen flex-none hidden lg:block">
+      <div className="relative w-full lg:w-3/5 min-h-[60vh] lg:min-h-screen flex-none hidden lg:block">
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
