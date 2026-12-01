@@ -56,6 +56,22 @@ function setMeta(attr: "name" | "property", key: string, content: string) {
   el.content = content;
 }
 
+function getCanonicalUrl(): string {
+  // Use the actual host the browser is visiting, so og:url matches the access domain.
+  // If the host is not a known public domain, fall back to the primary domain.
+  const host = typeof window !== "undefined" ? window.location.hostname : "buku-digital.thamrin.ac.id";
+  const primary = "buku-digital.thamrin.ac.id";
+  const publicHosts = [
+    "buku-digital.thamrin.ac.id",
+    "thamrin-yearbook.arjism.com",
+    "yearbook-maulmalib.com",
+    "xx.thamrin.ac.id",
+    "localhost",
+    "127.0.0.1",
+  ];
+  return `https://${publicHosts.includes(host) ? host : primary}`;
+}
+
 function RouteMeta() {
   const { pathname } = useLocation();
   useEffect(() => {
@@ -69,9 +85,11 @@ function RouteMeta() {
     setMeta("property", "og:title", title);
     setMeta("property", "og:description", entry.description);
     setMeta("property", "og:site_name", SITE_NAME);
+    setMeta("property", "og:url", getCanonicalUrl());
     setMeta("property", "og:image", "/thamrin-logo.png");
     setMeta("name", "twitter:card", "summary_large_image");
     setMeta("name", "twitter:image", "/thamrin-logo.png");
+    setMeta("name", "twitter:image:alt", "Thamrin University Digital Yearbook");
   }, [pathname]);
   return null;
 }

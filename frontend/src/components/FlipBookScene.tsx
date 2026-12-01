@@ -15,19 +15,19 @@ export interface FlipBookController {
 
 interface FlipBookSceneProps {
   pages: string[];
-  /**
-   * Preloaded page textures. The book is mounted with materials from this
+  /** Preloaded page textures. The book is mounted with materials from this
    * manager and asks it to keep a window of textures resident around the page
-   * being turned to, so a page is never shown before its texture exists.
-   */
+   * being turned to, so a page is never shown before its texture exists. */
   textureManager?: PageTextureManager | null;
   onPageChange?: (page: number) => void;
-  /**
-   * Desktop layout: the book is always open, so a 2-page spread is visible
-   * at every position instead of collapsing to a lone cover at page 0.
-   */
+  /** Desktop layout: the book is always open, so a 2-page spread is visible
+   * at every position instead of collapsing to a lone cover at page 0. */
   spread?: boolean;
   controllerRef?: React.MutableRefObject<FlipBookController | null>;
+  /** Ref forwarded to the OrbitControls under the Canvas so that zoom/pan
+   *  can be recentred on window resize (the original bug: zoom drifted to
+   *  the left edge). */
+  zoomRef?: React.MutableRefObject<any>;
 }
 
 function Book({
@@ -36,12 +36,14 @@ function Book({
   onPageChange,
   spread = false,
   controllerRef,
+  zoomRef,
 }: {
   pages: string[];
   textureManager?: PageTextureManager | null;
   onPageChange?: (page: number) => void;
   spread?: boolean;
   controllerRef?: React.MutableRefObject<FlipBookController | null>;
+  zoomRef?: React.MutableRefObject<any>;
 }) {
   const clock = useMemo(() => new Clock(), []);
   const bookRef = useRef<FlipBook | null>(null);
@@ -85,22 +87,6 @@ function Book({
     textureManager.ensureWindow(book.currentPage);
   }, [book, textureManager, pages, spread]);
 
-  useEffect(() => {
-    const updateBookScale = () => {
-      const w = window.innerWidth;
-      if (w < 640) {
-        book.scale.set(3.5, 4.2, 5);
-      } else if (w < 1024) {
-        book.scale.set(3.5, 5.4, 5);
-      } else {
-        book.scale.set(3.5, 6.4, 5);
-      }
-    };
-    updateBookScale();
-    window.addEventListener("resize", updateBookScale);
-    return () => window.removeEventListener("resize", updateBookScale);
-  }, [book]);
-
   // Sync page changes to parent
   useFrame(() => {
     const delta = clock.getDelta();
@@ -118,6 +104,16 @@ function Book({
         lastPageRef.current = currentPage;
         onPageChange(currentPage);
       }
+    }
+  });
+
+  // Centred zoom target: on every frame, force OrbitControls.target to the
+  // scene origin so the book is always the zoom centre — no drift to the
+  // left edge on resize or panning.
+  useFrame(() => {
+    if (zoomRef && zoomRef.current) {
+      zoomRef.current.target.set(0, 0, 0);
+      zoomRef.current.update();
     }
   });
 
@@ -153,7 +149,9 @@ export default function FlipBookScene({
   onPageChange,
   spread = false,
   controllerRef,
+  zoomRef,
 }: FlipBookSceneProps) {
+  const canvasRef = useRef<any>(null);
   if (!pages || pages.length === 0) {
     return (
       <div className="flex h-full items-center justify-center text-text/50">
@@ -195,6 +193,7 @@ export default function FlipBookScene({
         minDistance={3}
         maxDistance={14}
         makeDefault
+        ref={zoomRef}
       />
 
       <Book
@@ -203,6 +202,7 @@ export default function FlipBookScene({
         onPageChange={onPageChange}
         spread={spread}
         controllerRef={controllerRef}
+        zoomRef={zoomRef}
       />
     </Canvas>
   );

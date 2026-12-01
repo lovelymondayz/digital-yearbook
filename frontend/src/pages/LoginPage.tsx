@@ -56,13 +56,13 @@ export default function LoginPage() {
           {/* Brand masthead */}
           <div className="flex items-center justify-center lg:justify-start">
             <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-primary to-primary flex items-center justify-center mb-4 mr-3">
-              <BookOpen className="w-6 h-6 text-text" />
+              <BookOpen className="w-6 h-6 text-white" />
             </div>
-            <h1 className="text-2xl font-bold text-text tracking-tight">
+            <h1 className="text-2xl font-bold text-white tracking-tight">
               Thamrin Digital Yearbook
             </h1>
           </div>
-          <p className="text-center lg:text-left text-text/50 mt-1 text-sm">
+          <p className="text-center lg:text-left text-white/60 mt-1 text-sm">
             Sign in to view the graduation album
           </p>
 
@@ -115,7 +115,7 @@ export default function LoginPage() {
                     <button
                       type="submit"
                       disabled={loading}
-                      className="btn-primary w-full flex items-center justify-center gap-2 disabled:opacity-50"
+                      className="btn-primary-white w-full flex items-center justify-center gap-2 disabled:opacity-50"
                     >
                       {loading ? "Sending…" : "Send login code"}
                     </button>
@@ -142,7 +142,7 @@ export default function LoginPage() {
                     <button
                       type="submit"
                       disabled={loading || code.length !== 6}
-                      className="btn-primary w-full flex items-center justify-center gap-2 disabled:opacity-50"
+                      className="btn-primary-white w-full flex items-center justify-center gap-2 disabled:opacity-50"
                     >
                       {loading ? "Verifying…" : "Sign in"}
                     </button>
@@ -163,6 +163,10 @@ export default function LoginPage() {
             </AnimatePresence>
           </div>
 
+          {/* SIAKAD login note */}
+          <p className="text-center text-xs text-white/40 mt-3">
+            For SIAKAD login, use your registered email address as your identity field.
+          </p>
           <p className="text-center text-text/50 text-sm mt-6">
             Need help? Contact{" "}
             <Link to="/" className="text-primary hover:underline">
