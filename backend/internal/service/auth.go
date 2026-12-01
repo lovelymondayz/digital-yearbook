@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -53,17 +54,70 @@ func (s *AuthService) Register(ctx context.Context, req model.RegisterRequest) (
 	return &user, tokens, nil
 }
 
+// Update login to OTP-based: verify identity, send OTP, then verify OTP to get tokens
 func (s *AuthService) Login(ctx context.Context, req model.LoginRequest) (*model.User, *model.TokenPair, error) {
+	// Determine identity fields based on role
+	nim := strings.TrimSpace(req.NIM)
+	nik := strings.TrimSpace(req.NIK)
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+
+	if email == "" {
+		return nil, nil, fmt.Errorf("email is required")
+	}
+
+	// Get user by email
 	var user model.User
 	var passwordHash string
-	err := s.db.QueryRow(ctx, `
-		SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url, created_at, updated_at
-		FROM users WHERE email = $1 AND deleted_at IS NULL
-	`, req.Email).Scan(
+	var query string
+	var args []interface{}
+
+	if req.Role != "" {
+		// Admin: NIK + email
+		if req.Role == "admin" {
+			query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url, created_at, updated_at
+					FROM users WHERE email = $1 AND nik = $2 AND deleted_at IS NULL`
+			args = []interface{}{email, nik}
+		} else if req.Role == "karyawan" {
+			// Karyawan: email only
+			query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url, created_at, updated_at
+					FROM users WHERE email = $1 AND deleted_at IS NULL`
+			args = []interface{}{email}
+		} else if req.Role == "mahasiswa" {
+			// Mahasiswa: NIM + email
+			query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url, created_at, updated_at
+					FROM users WHERE email = $1 AND nim = $2 AND deleted_at IS NULL`
+			args = []interface{}{email, nim}
+		} else {
+			return nil, nil, fmt.Errorf("invalid role")
+		}
+	} else {
+		// Auto-detect role based on available identity fields
+		query = `
+			SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url, created_at, updated_at
+			FROM users WHERE email = $1 AND deleted_at IS NULL
+		`
+		args = []interface{}{email}
+
+		// If NIM is provided, try mahasiswa
+		if nim != "" {
+			query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url, created_at, updated_at
+					FROM users WHERE email = $1 AND nim = $2 AND deleted_at IS NULL`
+			args = []interface{}{email, nim}
+		}
+		// If NIK is provided, try admin
+		if nik != "" {
+			query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url, created_at, updated_at
+					FROM users WHERE email = $1 AND nik = $2 AND deleted_at IS NULL`
+			args = []interface{}{email, nik}
+		}
+	}
+
+	err := s.db.QueryRow(ctx, query, args...).Scan(
 		&user.ID, &user.Email, &passwordHash, &user.FullName, &user.Role, &user.Status,
 		&user.UniversityID, &user.AvatarURL, &user.CreatedAt, &user.UpdatedAt,
 	)
 	if err != nil {
+		s.logLoginEvent(ctx, nil, nim, email, "otp_requested", "rejected", "", "", `{"reason":"identity_not_found"}`)
 		return nil, nil, fmt.Errorf("invalid credentials")
 	}
 
@@ -71,20 +125,37 @@ func (s *AuthService) Login(ctx context.Context, req model.LoginRequest) (*model
 		return nil, nil, fmt.Errorf("account is inactive")
 	}
 
-	if err := bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(req.Password)); err != nil {
-		return nil, nil, fmt.Errorf("invalid credentials")
+	// Check if OTP was recently sent
+	var otpExpires time.Time
+	err = s.db.QueryRow(ctx, `SELECT otp_expires_at FROM users WHERE id = $1`, user.ID).Scan(&otpExpires)
+	if err == nil && otpExpires.After(time.Now().Add(-4*time.Minute)) {
+		return nil, nil, fmt.Errorf("otp_already_sent")
 	}
 
-	// Update last login
-	s.db.Exec(ctx, `UPDATE users SET last_login_at = NOW() WHERE id = $1`, user.ID)
-
-	// Generate tokens
-	tokens, err := s.generateTokenPair(ctx, user.ID, user.Role)
+	// Generate OTP
+	code, err := generateOTP()
 	if err != nil {
 		return nil, nil, err
 	}
 
-	return &user, tokens, nil
+	// Store OTP hash
+	otpHash := otpHash(code)
+	if _, err := s.db.Exec(ctx, `
+		UPDATE users SET otp_hash = $1, otp_expires_at = $2, otp_attempts = 0 WHERE id = $3
+	`, otpHash, time.Now().Add(otpTTL), user.ID); err != nil {
+		return nil, nil, err
+	}
+
+	// Send OTP email
+	if err := s.sendOTPEmail(email, code); err != nil {
+		s.logLoginEvent(ctx, &user.ID, nim, email, "otp_sent", "failed", "", "", `{"reason":"smtp_error"}`)
+		return nil, nil, err
+	}
+
+	s.logLoginEvent(ctx, &user.ID, nim, email, "otp_sent", "success", "", "", `{}`)
+
+	// Return user info and OTP details
+	return &user, nil, nil
 }
 
 func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (*model.TokenPair, error) {

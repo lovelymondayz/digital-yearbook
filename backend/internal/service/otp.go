@@ -62,18 +62,28 @@ func (s *AuthService) sendOTPEmail(to, code string) error {
 	return smtp.SendMail(addr, auth, from, []string{to}, []byte(msg))
 }
 
-// RequestOTP validates the NIM/email pair and emails a 6-digit code.
-// It always returns success to the caller when the pair is unknown, so the
-// endpoint cannot be used to enumerate students.
-func (s *AuthService) RequestOTP(ctx context.Context, nim, email, ip, userAgent string) error {
-	nim = strings.TrimSpace(nim)
+// RequestOTP validates the identity and emails a 6-digit code.
+// Role-based: mahasiswa uses NIM+email, karyawan uses email only, admin uses NIK+email.
+func (s *AuthService) RequestOTP(ctx context.Context, nim, email, role, ip, userAgent string) error {
 	email = strings.ToLower(strings.TrimSpace(email))
 
 	var userID string
-	err := s.db.QueryRow(ctx, `
-		SELECT id FROM users
-		WHERE nim = $1 AND email = $2 AND status = 'active' AND deleted_at IS NULL
-	`, nim, email).Scan(&userID)
+	var query string
+	var args []interface{}
+
+	if role == "mahasiswa" {
+		query = `SELECT id FROM users WHERE nim = $1 AND email = $2 AND status = 'active' AND deleted_at IS NULL`
+		args = []interface{}{nim, email}
+	} else if role == "admin" {
+		query = `SELECT id FROM users WHERE nik = $1 AND email = $2 AND status = 'active' AND deleted_at IS NULL`
+		args = []interface{}{nim, email}
+	} else {
+		// karyawan or unknown: email only
+		query = `SELECT id FROM users WHERE email = $1 AND status = 'active' AND deleted_at IS NULL`
+		args = []interface{}{email}
+	}
+
+	err := s.db.QueryRow(ctx, query, args...).Scan(&userID)
 	if err != nil {
 		s.logLoginEvent(ctx, nil, nim, email, "otp_requested", "rejected", ip, userAgent, `{"reason":"identity_not_found"}`)
 		return nil
@@ -82,7 +92,6 @@ func (s *AuthService) RequestOTP(ctx context.Context, nim, email, ip, userAgent 
 	var expires time.Time
 	_ = s.db.QueryRow(ctx, `SELECT otp_expires_at FROM users WHERE id = $1`, userID).Scan(&expires)
 	if expires.After(time.Now().Add(-4 * time.Minute)) {
-		// A code was sent less than a minute ago; avoid mail flooding.
 		return nil
 	}
 
@@ -104,22 +113,42 @@ func (s *AuthService) RequestOTP(ctx context.Context, nim, email, ip, userAgent 
 }
 
 // VerifyOTP checks the code, issues a token pair and records the login.
-func (s *AuthService) VerifyOTP(ctx context.Context, nim, email, code, ip, userAgent string) (*model.User, *model.TokenPair, error) {
-	nim = strings.TrimSpace(nim)
+// Role-based: mahasiswa uses NIM+email, karyawan uses email only, admin uses NIK+email.
+func (s *AuthService) VerifyOTP(ctx context.Context, nim, email, role, code, ip, userAgent string) (*model.User, *model.TokenPair, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
+	nim = strings.TrimSpace(nim)
+	code = strings.TrimSpace(code)
 
 	var user model.User
 	var hash string
 	var expires time.Time
 	var attempts int
-	err := s.db.QueryRow(ctx, `
-		SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
+
+	var query string
+	var args []interface{}
+
+	if role == "mahasiswa" {
+		query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
 		       created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
-		FROM users WHERE nim = $1 AND email = $2 AND deleted_at IS NULL
-	`, nim, email).Scan(
+		       FROM users WHERE nim = $1 AND email = $2 AND deleted_at IS NULL`
+		args = []interface{}{nim, email}
+	} else if role == "admin" {
+		query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
+		       created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
+		       FROM users WHERE nik = $1 AND email = $2 AND deleted_at IS NULL`
+		args = []interface{}{nim, email}
+	} else {
+		// karyawan or unknown: email only
+		query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
+		       created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
+		       FROM users WHERE email = $1 AND deleted_at IS NULL`
+		args = []interface{}{email}
+	}
+
+	err := s.db.QueryRow(ctx, query, args...).Scan(
 		&user.ID, &user.Email, new(string), &user.FullName, &user.Role, &user.Status,
-		&user.UniversityID, &user.AvatarURL, &user.CreatedAt, &user.UpdatedAt,
-		&hash, &expires, &attempts,
+		&user.UniversityID, &user.AvatarURL,
+		&user.CreatedAt, &user.UpdatedAt, &hash, &expires, &attempts,
 	)
 	if err != nil {
 		s.logLoginEvent(ctx, nil, nim, email, "login", "failed", ip, userAgent, `{"reason":"identity_not_found"}`)

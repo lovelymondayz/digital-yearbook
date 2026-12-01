@@ -20,6 +20,7 @@ func clientIP(r *http.Request) string {
 
 func (h *AuthHandler) RequestOTP(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		Role  string `json:"role"`
 		NIM   string `json:"nim"`
 		Email string `json:"email"`
 	}
@@ -27,11 +28,11 @@ func (h *AuthHandler) RequestOTP(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, model.NewValidationError("invalid request body"))
 		return
 	}
-	if strings.TrimSpace(req.NIM) == "" || strings.TrimSpace(req.Email) == "" {
-		response.Error(w, model.NewValidationError("nim and email are required"))
+	if strings.TrimSpace(req.Email) == "" {
+		response.Error(w, model.NewValidationError("email is required"))
 		return
 	}
-	if err := h.authService.RequestOTP(r.Context(), req.NIM, req.Email, clientIP(r), r.UserAgent()); err != nil {
+	if err := h.authService.RequestOTP(r.Context(), req.NIM, req.Email, req.Role, clientIP(r), r.UserAgent()); err != nil {
 		response.Error(w, model.NewInternalError())
 		return
 	}
@@ -43,6 +44,7 @@ func (h *AuthHandler) RequestOTP(w http.ResponseWriter, r *http.Request) {
 
 func (h *AuthHandler) VerifyOTP(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		Role  string `json:"role"`
 		NIM   string `json:"nim"`
 		Email string `json:"email"`
 		Code  string `json:"code"`
@@ -55,7 +57,7 @@ func (h *AuthHandler) VerifyOTP(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, model.NewValidationError("code is required"))
 		return
 	}
-	user, tokens, err := h.authService.VerifyOTP(r.Context(), req.NIM, req.Email, req.Code, clientIP(r), r.UserAgent())
+	user, tokens, err := h.authService.VerifyOTP(r.Context(), req.NIM, req.Email, req.Role, req.Code, clientIP(r), r.UserAgent())
 	if err != nil {
 		response.Error(w, model.NewUnauthorizedError(err.Error()))
 		return

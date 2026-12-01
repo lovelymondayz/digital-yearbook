@@ -49,9 +49,11 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// If tokens is nil, OTP was sent; return user info and OTP details
 	response.JSON(w, http.StatusOK, map[string]interface{}{
-		"user":  user,
-		"tokens": tokens,
+		"user":    user,
+		"tokens":  tokens,
+		"message": "If the account exists, an OTP has been sent to your email.",
 	})
 }
 
