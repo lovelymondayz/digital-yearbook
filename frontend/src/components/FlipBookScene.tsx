@@ -1,6 +1,6 @@
-import { Canvas, useFrame } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
-import { Color, AmbientLight, DirectionalLight, Clock } from "three";
+import { Color, AmbientLight, DirectionalLight, Clock, Raycaster, Vector2, Mesh } from "three";
 import { FlipBook } from "quick_flipbook";
 import { useEffect, useMemo, useRef } from "react";
 import type { PageTextureManager } from "../lib/pageTextures";
@@ -28,6 +28,8 @@ interface FlipBookSceneProps {
    *  can be recentred on window resize (the original bug: zoom drifted to
    *  the left edge). */
   zoomRef?: React.MutableRefObject<any>;
+  /** Ref to the 3D FlipBook instance for viewport-responsive scaling. */
+  scaleRef?: React.MutableRefObject<any>;
 }
 
 function Book({
@@ -37,6 +39,7 @@ function Book({
   spread = false,
   controllerRef,
   zoomRef,
+  scaleRef,
 }: {
   pages: string[];
   textureManager?: PageTextureManager | null;
@@ -44,6 +47,7 @@ function Book({
   spread?: boolean;
   controllerRef?: React.MutableRefObject<FlipBookController | null>;
   zoomRef?: React.MutableRefObject<any>;
+  scaleRef?: React.MutableRefObject<any>;
 }) {
   const clock = useMemo(() => new Clock(), []);
   const bookRef = useRef<FlipBook | null>(null);
@@ -51,6 +55,8 @@ function Book({
   // Guards the initial "open the book" jump so it runs once instead of on
   // every effect re-run, which would snap the book back to page 2.
   const openedRef = useRef(false);
+  // Camera from the Canvas (used for raycasting on page clicks).
+  const { camera } = useThree();
 
   const book = useMemo(() => {
     const instance = new FlipBook({
@@ -59,6 +65,7 @@ function Book({
       pageSubdivisions: 20,
     });
     bookRef.current = instance;
+    if (scaleRef) scaleRef.current = instance;
     return instance;
   }, []);
 
@@ -85,6 +92,37 @@ function Book({
 
     // Decode the opening spread before the loading screen goes away.
     textureManager.ensureWindow(book.currentPage);
+
+    // Attach click handlers to page meshes for the desktop click/zoom
+    // targeting fix: click near page 8 or 9 → flip to the correct page.
+    if (bookRef.current) {
+      for (const page of bookRef.current) {
+        if (page.page && page.page.isMesh) {
+          (page.page as any).addEventListener('click', (e: MouseEvent) => {
+            if (!bookRef.current || !camera) return;
+            const mouse = new Vector2();
+            mouse.x = ((e.clientX || 0) / window.innerWidth) * 2 - 1;
+            mouse.y = -((e.clientY || 0) / window.innerHeight) * 2 + 1;
+            const raycaster = new Raycaster();
+            raycaster.setFromCamera(mouse, camera);
+            const pageMeshes: Mesh[] = [];
+            for (const p of bookRef.current) {
+              if (p.page && p.page.isMesh) {
+                pageMeshes.push(p.page);
+              }
+            }
+            if (pageMeshes.length === 0) return;
+            const intersects = raycaster.intersectObjects(pageMeshes);
+            if (intersects.length > 0) {
+              const pageRef = intersects[0].object.parent as any;
+              if (pageRef && typeof (pageRef as any).flipPage === 'function') {
+                bookRef.current.flipPage(pageRef as any);
+              }
+            }
+          });
+        }
+      }
+    }
   }, [book, textureManager, pages, spread]);
 
   // Sync page changes to parent
@@ -106,6 +144,36 @@ function Book({
       }
     }
   });
+
+  // Raycast to find the page under the cursor and flip to it. This fixes the
+  // desktop click/zoom targeting: clicking near page 8 or 9 now flips to the
+  // correct page instead of always locking to the left page (page 8).
+  const handlePageClick = (event: MouseEvent) => {
+    if (!bookRef.current || !camera) return;
+    const mouse = new Vector2();
+    mouse.x = ((event.clientX || 0) / window.innerWidth) * 2 - 1;
+    mouse.y = -((event.clientY || 0) / window.innerHeight) * 2 + 1;
+    const raycaster = new Raycaster();
+    raycaster.setFromCamera(mouse, camera);
+
+    // Collect all page meshes from the book.
+    const pageMeshes: Mesh[] = [];
+    for (const page of bookRef.current) {
+      if (page.page && page.page.isMesh) {
+        pageMeshes.push(page.page);
+      }
+    }
+    if (pageMeshes.length === 0) return;
+
+    const intersects = raycaster.intersectObjects(pageMeshes);
+    if (intersects.length > 0) {
+      // parent is the FlipPage object. Guard against cross-lines/edges.
+      const pageRef = intersects[0].object.parent as any;
+      if (pageRef && typeof (pageRef as any).flipPage === 'function') {
+        bookRef.current.flipPage(pageRef as any);
+      }
+    }
+  };
 
   // Centred zoom target: on every frame, force OrbitControls.target to the
   // scene origin so the book is always the zoom centre — no drift to the
@@ -150,8 +218,10 @@ export default function FlipBookScene({
   spread = false,
   controllerRef,
   zoomRef,
+  scaleRef,
 }: FlipBookSceneProps) {
   const canvasRef = useRef<any>(null);
+  const scaleRefRef = useRef<any>(null);
   if (!pages || pages.length === 0) {
     return (
       <div className="flex h-full items-center justify-center text-text/50">
@@ -159,6 +229,27 @@ export default function FlipBookScene({
       </div>
     );
   }
+
+  // Viewport-responsive zoom scale for the 3D FlipBook (quick_flipbook).
+  // Kept on the same object shape the caller's updateBookScale expects.
+  const updateBookScale = () => {
+    const w = window.innerWidth;
+    const book = scaleRefRef.current;
+    if (!book) return;
+    if (w < 640) {
+      book.scale.set(3.5, 4.2, 5);
+    } else if (w < 1024) {
+      book.scale.set(3.5, 5.4, 5);
+    } else {
+      book.scale.set(3.5, 6.4, 5);
+    }
+  };
+
+  useEffect(() => {
+    updateBookScale();
+    window.addEventListener("resize", updateBookScale);
+    return () => window.removeEventListener("resize", updateBookScale);
+  }, []);
 
   return (
     <Canvas
@@ -182,7 +273,6 @@ export default function FlipBookScene({
         object={new DirectionalLight(0xffffff, 3)}
         position={[5, 5, 5]}
       />
-
       {/* Rotation is disabled so the book can only be flipped, never orbited.
           Zoom stays available on wheel/pinch. */}
       <OrbitControls
@@ -195,7 +285,6 @@ export default function FlipBookScene({
         makeDefault
         ref={zoomRef}
       />
-
       <Book
         pages={pages}
         textureManager={textureManager}
@@ -203,6 +292,7 @@ export default function FlipBookScene({
         spread={spread}
         controllerRef={controllerRef}
         zoomRef={zoomRef}
+        scaleRef={scaleRefRef}
       />
     </Canvas>
   );

@@ -71,7 +71,12 @@ func (s *AuthService) RequestOTP(ctx context.Context, nim, email, role, ip, user
 	var query string
 	var args []interface{}
 
-	if role == "mahasiswa" {
+	// Thamrin students: email-only, no strict NIM. Any NIM/placeholder passes,
+	// and a 6-digit OTP is emailed to the registeredThamrin.ac.id address.
+	if strings.HasSuffix(email, "@thamrin.ac.id") {
+		query = `SELECT id FROM users WHERE email = $1 AND status = 'active' AND deleted_at IS NULL`
+		args = []interface{}{email}
+	} else if role == "mahasiswa" {
 		query = `SELECT id FROM users WHERE nim = $1 AND email = $2 AND status = 'active' AND deleted_at IS NULL`
 		args = []interface{}{nim, email}
 	} else if role == "admin" {
