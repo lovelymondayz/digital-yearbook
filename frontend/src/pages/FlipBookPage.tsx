@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useParams, Link } from "react-router-dom";
 import { lazy, Suspense } from "react";
-import { ArrowLeft, ZoomIn, LayoutGrid, Search, Download } from "lucide-react";
+import { ArrowLeft, ArrowRight, ZoomIn, LayoutGrid, Search, Download } from "lucide-react";
 import { playPageFlip } from "../lib/sound";
 import type { FlipBookController } from "../components/FlipBookScene";
 import { withSize } from "../lib/assetUrl";
@@ -40,6 +40,7 @@ export default function FlipBookPage() {
   const [preload, setPreload] = useState({ loaded: 0, total: 0 });
   const pointerDownRef = useRef<{ x: number; y: number } | null>(null);
   const swipeRef = useRef(false);
+  const scaleRefRef = useRef<any>(null);
 
   // Desktop (>= 768px) shows a 2-page spread; mobile shows a single page.
   const [isDesktop, setIsDesktop] = useState(
@@ -241,6 +242,19 @@ export default function FlipBookPage() {
 
   const hasPages = (data?.pages.length ?? 0) > 0;
 
+  // Lock page scroll when the book viewer is active (desktop context). The
+  // book viewer is fixed inset-0 so it overlays the page; without this the
+  // user can keep scrolling the page beneath the viewer.
+  useEffect(() => {
+    if (hasPages && textureManager) {
+      const originalOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = originalOverflow;
+      };
+    }
+  }, [hasPages, textureManager]);
+
   if (loading || (hasPages && !textureManager)) {
     return (
       <YearbookLoader
@@ -343,6 +357,7 @@ export default function FlipBookPage() {
               onPageChange={handlePageChange}
               spread
               controllerRef={controllerRef}
+              scaleRef={scaleRefRef}
             />
           ) : (
             <FlipBookMobile
@@ -362,10 +377,11 @@ export default function FlipBookPage() {
 
           <button
             onClick={goPrev}
-            className="rounded-full bg-surface-alt/90 hover:bg-surface-alt border border-border px-4 py-3 text-sm min-h-[44px] transition-colors md:px-3 md:py-2"
+            className="flex items-center justify-center gap-2 rounded-full bg-surface-alt/90 hover:bg-surface-alt border border-border px-4 py-3 min-h-[44px] transition-colors md:px-3 md:py-2"
             aria-label="Previous page"
           >
-            Previous
+            <ArrowLeft className="w-4 h-4" />
+            <span className="text-sm font-medium">Previous</span>
           </button>
 
           <span className="text-text-subtle text-sm tabular-nums min-w-[5rem] text-center">
@@ -374,10 +390,11 @@ export default function FlipBookPage() {
 
           <button
             onClick={goNext}
-            className="rounded-full bg-surface-alt/90 hover:bg-surface-alt border border-border px-4 py-3 text-sm min-h-[44px] transition-colors md:px-3 md:py-2"
+            className="flex items-center justify-center gap-2 rounded-full bg-surface-alt/90 hover:bg-surface-alt border border-border px-4 py-3 min-h-[44px] transition-colors md:px-3 md:py-2"
             aria-label="Next page"
           >
-            Next
+            <ArrowRight className="w-4 h-4" />
+            <span className="text-sm font-medium">Next</span>
           </button>
 
           <div className="w-px h-6 bg-border mx-1" />

@@ -48,6 +48,8 @@ export default function LoginPage() {
     }
   };
 
+  const isThamrinEmail = email.trim().endsWith("@thamrin.ac.id");
+
   return (
     <div className="h-screen bg-bg flex flex-col lg:flex-row overflow-hidden">
       {/* ── Left: login form (purpose) ─────────────────────────────── */}
@@ -58,11 +60,11 @@ export default function LoginPage() {
             <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-primary to-primary flex items-center justify-center mb-4 mr-3">
               <BookOpen className="w-6 h-6 text-white" />
             </div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">
+            <h1 className="text-2xl font-bold text-black tracking-tight">
               Thamrin Digital Yearbook
             </h1>
           </div>
-          <p className="text-center lg:text-left text-white/60 mt-1 text-sm">
+          <p className="text-center lg:text-left text-black/80 mt-1 text-sm">
             Sign in to view the graduation album
           </p>
 
@@ -95,23 +97,30 @@ export default function LoginPage() {
                         onChange={(e) => setNim(e.target.value)}
                         placeholder="e.g. 1035252001"
                         className="input"
-                        required
+                        required={!isThamrinEmail}
                       />
                     </div>
-                    <div>
-                      <label className="block text-sm text-text/60 mb-1">Email</label>
-                      <div className="relative">
-                        <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-text/40" />
-                        <input
-                          type="email"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          placeholder="you@gmail.com"
-                          className="input pl-11"
-                          required
-                        />
+                    {isThamrinEmail ? (
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        <span className="text-xs text-black/60">OTP via email — NIM not required</span>
+                        <span className="text-xs font-mono text-primary">@thamrin.ac.id</span>
                       </div>
-                    </div>
+                    ) : (
+                      <div>
+                        <label className="block text-sm text-text/60 mb-1">Email</label>
+                        <div className="relative">
+                          <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-text/40" />
+                          <input
+                            type="email"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            placeholder="you@gmail.com"
+                            className="input pl-11"
+                            required
+                          />
+                        </div>
+                      </div>
+                    )}
                     <button
                       type="submit"
                       disabled={loading}
@@ -177,7 +186,7 @@ export default function LoginPage() {
       </div>
 
       {/* ── Right: graduation picture ─────────────────────────────── */}
-      <div className="relative w-full lg:w-3/5 min-h-[60vh] lg:min-h-screen flex-none hidden lg:block">
+      <div className="relative w-full lg:w-3/5 h-full flex-none hidden lg:block">
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
