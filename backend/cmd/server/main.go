@@ -95,7 +95,7 @@ func main() {
 	}))
 
 	// Rate limiting
-	rateLimiter := middleware.NewRateLimiter(100, time.Minute)
+	rateLimiter := middleware.NewRateLimiter(1000, time.Minute)
 	r.Use(rateLimiter.Limit)
 
 	// Health check
