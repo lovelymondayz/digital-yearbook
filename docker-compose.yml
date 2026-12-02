@@ -30,6 +30,8 @@ services:
     container_name: yearbook-backend
     build: ./backend
     image: digital-yearbook-backend:latest
+    env_file:
+      - .env
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-production}
       PORT: 8080
@@ -39,9 +41,9 @@ services:
       JWT_ACCESS_EXPIRY_MINUTES: ${JWT_ACCESS_EXPIRY_MINUTES:-15}
       SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
       SMTP_PORT: ${SMTP_PORT:-587}
-      SMTP_USER: ${SMTP_USER:-}
-      SMTP_PASS: ${SMTP_PASS:-}
-      SMTP_FROM: ${SMTP_FROM:-${SMTP_USER:-}}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASS: ${SMTP_PASS}
+      SMTP_FROM: ${SMTP_FROM}
       FRONTEND_URL: http://localhost:3000
       FRONTEND_URL_PROD: https://yearbook.arjism.com
       IMMICH_URL: ${IMMICH_URL:-http://immich_server:2283}
