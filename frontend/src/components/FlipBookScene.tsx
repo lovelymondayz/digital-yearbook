@@ -31,8 +31,6 @@ interface FlipBookSceneProps {
    *  can be recentred on window resize (the original bug: zoom drifted to
    *  the left edge). */
   zoomRef?: React.MutableRefObject<any>;
-  /** Ref to the 3D FlipBook instance for viewport-responsive scaling. */
-  scaleRef?: React.MutableRefObject<any>;
 }
 
 function Book({
@@ -212,14 +210,12 @@ export default function FlipBookScene({
   spread = false,
   controllerRef,
   zoomRef,
-  scaleRef,
 }: FlipBookSceneProps) {
   const canvasRef = useRef<any>(null);
-  // Honour the caller-owned ref so page-level scale logic and the in-scene
-  // resize handler operate on the same FlipBook instance; only fall back to a
-  // local ref when the component is mounted without one.
-  const localScaleRef = useRef<any>(null);
-  const scaleRefRef = scaleRef ?? localScaleRef;
+  // Book scaling is owned by this component. The old caller-supplied ref was
+  // never wired consistently and made the spread render at the wrong size;
+  // keeping the ref local gives resizing a single source of truth.
+  const scaleRefRef = useRef<any>(null);
   if (!pages || pages.length === 0) {
     return (
       <div className="flex h-full items-center justify-center text-text/50">
