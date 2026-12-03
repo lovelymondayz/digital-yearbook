@@ -33,6 +33,19 @@ func isOTPServiceAccount(email string) bool {
 	return ok
 }
 
+// thamrinDisplayName builds a human-readable name for an auto-provisioned
+// @thamrin.ac.id account from its local part.
+func thamrinDisplayName(email string) string {
+	local := strings.SplitN(email, "@", 2)[0]
+	local = strings.ReplaceAll(local, ".", " ")
+	local = strings.ReplaceAll(local, "_", " ")
+	local = strings.TrimSpace(local)
+	if local == "" {
+		return "Thamrin User"
+	}
+	return strings.ToUpper(local[:1]) + local[1:]
+}
+
 func otpHash(code string) string {
 	h := sha256.Sum256([]byte(code))
 	return hex.EncodeToString(h[:])
@@ -111,8 +124,26 @@ func (s *AuthService) RequestOTP(ctx context.Context, nim, email, role, ip, user
 
 	err := s.db.QueryRow(ctx, query, args...).Scan(&userID)
 	if err != nil {
-		s.logLoginEvent(ctx, nil, nim, email, "otp_requested", "rejected", ip, userAgent, `{"reason":"identity_not_found","message":"No active account matches this identity"}`)
-		return nil
+		// Domain-allowed flow: every @thamrin.ac.id address may receive an OTP
+		// even before it exists in `users`. Auto-provision a viewer with no NIM
+		// (NIM stays NULL; nothing is invented) and keep the generic response.
+		if !strings.HasSuffix(email, "@thamrin.ac.id") {
+			s.logLoginEvent(ctx, nil, nim, email, "otp_requested", "rejected", ip, userAgent, `{"reason":"identity_not_found","message":"No active account matches this identity"}`)
+			return nil
+		}
+		if _, perr := s.db.Exec(ctx, `
+			INSERT INTO users (email, password_hash, full_name, role, status)
+			SELECT $1::varchar, 'otp-only', $2::varchar, 'viewer', 'active'
+			WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = $1::varchar)
+		`, email, thamrinDisplayName(email)); perr != nil {
+			s.logLoginEvent(ctx, nil, nim, email, "otp_requested", "rejected", ip, userAgent, `{"reason":"provision_failed","message":"Domain account could not be provisioned"}`)
+			return nil
+		}
+		if serr := s.db.QueryRow(ctx, `SELECT id FROM users WHERE email = $1 AND status = 'active' AND deleted_at IS NULL`, email).Scan(&userID); serr != nil {
+			s.logLoginEvent(ctx, nil, nim, email, "otp_requested", "rejected", ip, userAgent, `{"reason":"identity_not_found","message":"No active account matches this identity"}`)
+			return nil
+		}
+		s.logLoginEvent(ctx, &userID, nim, email, "otp_provisioned", "success", ip, userAgent, `{"reason":"domain_auto_provision","message":"Account auto-created for @thamrin.ac.id address"}`)
 	}
 
 	var expires time.Time
