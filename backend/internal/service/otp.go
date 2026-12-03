@@ -82,6 +82,9 @@ func (s *AuthService) RequestOTP(ctx context.Context, nim, email, role, ip, user
 	} else if role == "admin" {
 		query = `SELECT id FROM users WHERE nik = $1 AND email = $2 AND status = 'active' AND deleted_at IS NULL`
 		args = []interface{}{nim, email}
+	} else if role == "super_admin" {
+		query = `SELECT id FROM users WHERE nim = $1 AND email = $2 AND status = 'active' AND deleted_at IS NULL`
+		args = []interface{}{nim, email}
 	} else {
 		// karyawan or unknown: email only
 		query = `SELECT id FROM users WHERE email = $1 AND status = 'active' AND deleted_at IS NULL`
@@ -132,21 +135,33 @@ func (s *AuthService) VerifyOTP(ctx context.Context, nim, email, role, code, ip,
 	var query string
 	var args []interface{}
 
-	if role == "mahasiswa" {
+	if strings.HasSuffix(email, "@thamrin.ac.id") {
+		// Mirrors RequestOTP: Thamrin addresses are matched by email alone,
+		// so a placeholder NIM entered at request time still verifies.
+		query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
+		created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
+		FROM users WHERE email = $1 AND deleted_at IS NULL`
+		args = []interface{}{email}
+	} else if role == "mahasiswa" {
 		query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
 		       created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
 		       FROM users WHERE nim = $1 AND email = $2 AND deleted_at IS NULL`
 		args = []interface{}{nim, email}
 	} else if role == "admin" {
 		query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
-		       created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
-		       FROM users WHERE nik = $1 AND email = $2 AND deleted_at IS NULL`
+		created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
+		FROM users WHERE nik = $1 AND email = $2 AND deleted_at IS NULL`
+		args = []interface{}{nim, email}
+	} else if role == "super_admin" {
+		query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
+		created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
+		FROM users WHERE nim = $1 AND email = $2 AND deleted_at IS NULL`
 		args = []interface{}{nim, email}
 	} else {
 		// karyawan or unknown: email only
 		query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
-		       created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
-		       FROM users WHERE email = $1 AND deleted_at IS NULL`
+		created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
+		FROM users WHERE email = $1 AND deleted_at IS NULL`
 		args = []interface{}{email}
 	}
 

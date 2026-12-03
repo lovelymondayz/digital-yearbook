@@ -381,7 +381,6 @@ export default function FlipBookPage() {
             aria-label="Previous page"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span className="text-sm font-medium">Previous</span>
           </button>
 
           <span className="text-text-subtle text-sm tabular-nums min-w-[5rem] text-center">
@@ -394,7 +393,6 @@ export default function FlipBookPage() {
             aria-label="Next page"
           >
             <ArrowRight className="w-4 h-4" />
-            <span className="text-sm font-medium">Next</span>
           </button>
 
           <div className="w-px h-6 bg-border mx-1" />

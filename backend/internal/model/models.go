@@ -188,8 +188,9 @@ type TokenPair struct {
 
 // LoginRequest for OTP-based login
 type LoginRequest struct {
-	Email   string `json:"email" validate:"required,email"`
-	Role    string `json:"role,omitempty"`
+	Email    string `json:"email" validate:"required,email"`
+	Password string `json:"password,omitempty"`
+	Role     string `json:"role,omitempty"`
 	NIM     string `json:"nim,omitempty"`
 	NIK     string `json:"nik,omitempty"`
 	Code    string `json:"code,omitempty"`
