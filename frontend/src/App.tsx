@@ -113,7 +113,7 @@ function AuthGate({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const publicPaths = ["/login", "/admin/login", "/admin/register"];
   if (!isAuthenticated && !publicPaths.includes(pathname)) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" state={{ from: pathname }} replace />;
   }
   return <>{children}</>;
 }

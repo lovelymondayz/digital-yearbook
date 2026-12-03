@@ -11,6 +11,9 @@ export interface FlipBookController {
   prev: () => void;
   /** Jump to a 1-based page, honouring the view's own stepping rules. */
   jumpTo: (page: number) => void;
+  /** Raycast the page under a viewport point and return its 1-based page
+   * number, or null when nothing (or only a blank padded sheet) is hit. */
+  pickPage: (clientX: number, clientY: number) => number | null;
 }
 
 interface FlipBookSceneProps {
@@ -55,8 +58,8 @@ function Book({
   // Guards the initial "open the book" jump so it runs once instead of on
   // every effect re-run, which would snap the book back to page 2.
   const openedRef = useRef(false);
-  // Camera from the Canvas (used for raycasting on page clicks).
-  const { camera } = useThree();
+  // Camera and renderer from the Canvas (used for raycasting on page clicks).
+  const { camera, gl } = useThree();
 
   const book = useMemo(() => {
     const instance = new FlipBook({
@@ -92,37 +95,6 @@ function Book({
 
     // Decode the opening spread before the loading screen goes away.
     textureManager.ensureWindow(book.currentPage);
-
-    // Attach click handlers to page meshes for the desktop click/zoom
-    // targeting fix: click near page 8 or 9 → flip to the correct page.
-    if (bookRef.current) {
-      for (const page of bookRef.current) {
-        if (page.page && page.page.isMesh) {
-          (page.page as any).addEventListener('click', (e: MouseEvent) => {
-            if (!bookRef.current || !camera) return;
-            const mouse = new Vector2();
-            mouse.x = ((e.clientX || 0) / window.innerWidth) * 2 - 1;
-            mouse.y = -((e.clientY || 0) / window.innerHeight) * 2 + 1;
-            const raycaster = new Raycaster();
-            raycaster.setFromCamera(mouse, camera);
-            const pageMeshes: Mesh[] = [];
-            for (const p of bookRef.current) {
-              if (p.page && p.page.isMesh) {
-                pageMeshes.push(p.page);
-              }
-            }
-            if (pageMeshes.length === 0) return;
-            const intersects = raycaster.intersectObjects(pageMeshes);
-            if (intersects.length > 0) {
-              const pageRef = intersects[0].object.parent as any;
-              if (pageRef && typeof (pageRef as any).flipPage === 'function') {
-                bookRef.current.flipPage(pageRef as any);
-              }
-            }
-          });
-        }
-      }
-    }
   }, [book, textureManager, pages, spread]);
 
   // Sync page changes to parent
@@ -145,35 +117,55 @@ function Book({
     }
   });
 
-  // Raycast to find the page under the cursor and flip to it. This fixes the
-  // desktop click/zoom targeting: clicking near page 8 or 9 now flips to the
-  // correct page instead of always locking to the left page (page 8).
-  const handlePageClick = (event: MouseEvent) => {
-    if (!bookRef.current || !camera) return;
-    const mouse = new Vector2();
-    mouse.x = ((event.clientX || 0) / window.innerWidth) * 2 - 1;
-    mouse.y = -((event.clientY || 0) / window.innerHeight) * 2 + 1;
+  // Resolve the page under a viewport point. quick_flipbook renders each sheet
+  // as a single mesh with two material groups: index 1 is the sheet's first
+  // (odd) page, index 0 is its second (even) page. That lets a click on the
+  // right half of a desktop spread zoom the page that was actually clicked
+  // instead of always zooming the left page.
+  const pickPage = (clientX: number, clientY: number): number | null => {
+    const instance = bookRef.current;
+    if (!instance) return null;
+
+    const rect = gl.domElement.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return null;
+
+    const mouse = new Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1
+    );
     const raycaster = new Raycaster();
     raycaster.setFromCamera(mouse, camera);
 
     // Collect all page meshes from the book.
     const pageMeshes: Mesh[] = [];
-    for (const page of bookRef.current) {
+    for (const page of instance) {
       if (page.page && page.page.isMesh) {
         pageMeshes.push(page.page);
       }
     }
-    if (pageMeshes.length === 0) return;
+    if (pageMeshes.length === 0) return null;
 
     const intersects = raycaster.intersectObjects(pageMeshes);
-    if (intersects.length > 0) {
-      // parent is the FlipPage object. Guard against cross-lines/edges.
-      const pageRef = intersects[0].object.parent as any;
-      if (pageRef && typeof (pageRef as any).flipPage === 'function') {
-        bookRef.current.flipPage(pageRef as any);
-      }
-    }
+    if (intersects.length === 0) return null;
+
+    const hit = intersects[0];
+    const pageRef = hit.object.parent as any;
+    const sheetIndex = Array.from(instance).indexOf(pageRef);
+    if (sheetIndex < 0) return null;
+
+    // Front material (1) is the sheet's odd page, back material (0) the even one.
+    const isFirstSide = hit.face?.materialIndex === 1;
+    const picked = sheetIndex * 2 + (isFirstSide ? 1 : 2);
+
+    // Beyond the last real page is quick_flipbook's padded blank sheet: no-op.
+    if (picked < 1 || picked > pages.length) return null;
+    return picked;
   };
+
+  // Keep the latest picker reachable from the controller without re-running the
+  // mount effect (its cleanup disposes the book).
+  const pickPageRef = useRef(pickPage);
+  pickPageRef.current = pickPage;
 
   // Centred zoom target: on every frame, force OrbitControls.target to the
   // scene origin so the book is always the zoom centre — no drift to the
@@ -200,6 +192,8 @@ function Book({
           if (target === instance.currentPage) return;
           instance.currentPage = target;
         },
+        pickPage: (clientX: number, clientY: number) =>
+          pickPageRef.current(clientX, clientY),
       };
     }
     return () => {

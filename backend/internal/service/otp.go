@@ -71,17 +71,21 @@ func (s *AuthService) RequestOTP(ctx context.Context, nim, email, role, ip, user
 	var query string
 	var args []interface{}
 
-	// Thamrin students: email-only, no strict NIM. Any NIM/placeholder passes,
-	// and a 6-digit OTP is emailed to the registeredThamrin.ac.id address.
-	if strings.HasSuffix(email, "@thamrin.ac.id") {
-		query = `SELECT id FROM users WHERE email = $1 AND status = 'active' AND deleted_at IS NULL`
-		args = []interface{}{email}
-	} else if role == "mahasiswa" {
-		query = `SELECT id FROM users WHERE nim = $1 AND email = $2 AND status = 'active' AND deleted_at IS NULL`
-		args = []interface{}{nim, email}
-	} else if role == "admin" {
+	// Admin stays NIK+email even for @thamrin.ac.id addresses, preserving the
+	// existing admin flow. Every other @thamrin.ac.id address is matched by
+	// email alone (a placeholder NIM passes); gmail students keep the strict
+	// NIM+email check, and karyawan/unknown stay email-only.
+	if role == "admin" {
 		query = `SELECT id FROM users WHERE nik = $1 AND email = $2 AND status = 'active' AND deleted_at IS NULL`
 		args = []interface{}{nim, email}
+	} else if role == "mahasiswa" || role == "super_admin" {
+		if strings.HasSuffix(email, "@thamrin.ac.id") {
+			query = `SELECT id FROM users WHERE email = $1 AND status = 'active' AND deleted_at IS NULL`
+			args = []interface{}{email}
+		} else {
+			query = `SELECT id FROM users WHERE nim = $1 AND email = $2 AND status = 'active' AND deleted_at IS NULL`
+			args = []interface{}{nim, email}
+		}
 	} else {
 		// karyawan or unknown: email only
 		query = `SELECT id FROM users WHERE email = $1 AND status = 'active' AND deleted_at IS NULL`
@@ -132,21 +136,30 @@ func (s *AuthService) VerifyOTP(ctx context.Context, nim, email, role, code, ip,
 	var query string
 	var args []interface{}
 
-	if role == "mahasiswa" {
+	// Same ordering as RequestOTP: admin keeps NIK+email, other @thamrin.ac.id
+	// addresses verify by email alone, gmail students by NIM+email.
+	if role == "admin" {
 		query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
-		       created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
-		       FROM users WHERE nim = $1 AND email = $2 AND deleted_at IS NULL`
+		created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
+		FROM users WHERE nik = $1 AND email = $2 AND deleted_at IS NULL`
 		args = []interface{}{nim, email}
-	} else if role == "admin" {
-		query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
-		       created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
-		       FROM users WHERE nik = $1 AND email = $2 AND deleted_at IS NULL`
-		args = []interface{}{nim, email}
+	} else if role == "mahasiswa" || role == "super_admin" {
+		if strings.HasSuffix(email, "@thamrin.ac.id") {
+			query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
+			created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
+			FROM users WHERE email = $1 AND deleted_at IS NULL`
+			args = []interface{}{email}
+		} else {
+			query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
+			created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
+			FROM users WHERE nim = $1 AND email = $2 AND deleted_at IS NULL`
+			args = []interface{}{nim, email}
+		}
 	} else {
 		// karyawan or unknown: email only
 		query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
-		       created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
-		       FROM users WHERE email = $1 AND deleted_at IS NULL`
+		created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
+		FROM users WHERE email = $1 AND deleted_at IS NULL`
 		args = []interface{}{email}
 	}
 

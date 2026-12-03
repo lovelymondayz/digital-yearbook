@@ -21,10 +21,11 @@
     "esModuleInterop": true,
     "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["src/*"],
+      "three.modifiers": ["src/types/three-modifiers.d.ts"]
     },
     "types": ["vite/client"]
   },
   "include": ["src"],
-  "exclude": ["node_modules/three.modifiers"]
+  "exclude": ["node_modules", "dist", "src/__tests__"]
 }

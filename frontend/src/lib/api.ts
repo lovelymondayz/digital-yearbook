@@ -51,18 +51,18 @@ export default api;
 
 // API functions
 export const authAPI = {
- login: (email: string, password: string) =>
- api.post("/auth/login", { email, password }),
- register: (email: string, password: string, full_name: string) =>
- api.post("/auth/register", { email, password, full_name }),
- refresh: (refresh_token: string) =>
- api.post("/auth/refresh", { refresh_token }),
- logout: (refresh_token: string) =>
-   api.post("/auth/logout", { refresh_token }),
- requestOtp: (nim: string, email: string) =>
-   api.post("/auth/otp/request", { nim, email }),
- verifyOtp: (nim: string, email: string, code: string) =>
-   api.post("/auth/otp/verify", { nim, email, code }),
+	login: (email: string, password: string) =>
+		api.post("/auth/login", { email, password }),
+	register: (email: string, password: string, full_name: string) =>
+		api.post("/auth/register", { email, password, full_name }),
+	refresh: (refresh_token: string) =>
+		api.post("/auth/refresh", { refresh_token }),
+	logout: (refresh_token: string) =>
+		api.post("/auth/logout", { refresh_token }),
+	requestOtp: (nim: string, email: string, role: string) =>
+		api.post("/auth/otp/request", { nim, email, role }),
+	verifyOtp: (nim: string, email: string, code: string, role: string) =>
+		api.post("/auth/otp/verify", { nim, email, code, role }),
  };
 
 export const yearbookAPI = {

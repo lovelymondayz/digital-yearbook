@@ -125,6 +125,14 @@ func (s *AuthService) Login(ctx context.Context, req model.LoginRequest) (*model
 		return nil, nil, fmt.Errorf("account is inactive")
 	}
 
+	// Verify password for password-based login
+	if req.Password != "" {
+		if err := bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(req.Password)); err != nil {
+			s.logLoginEvent(ctx, nil, nim, email, "login", "failed", "", "", `{"reason":"wrong_password"}`)
+			return nil, nil, fmt.Errorf("invalid credentials")
+		}
+	}
+
 	// Check if OTP was recently sent
 	var otpExpires time.Time
 	err = s.db.QueryRow(ctx, `SELECT otp_expires_at FROM users WHERE id = $1`, user.ID).Scan(&otpExpires)
