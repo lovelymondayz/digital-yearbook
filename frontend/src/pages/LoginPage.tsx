@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Mail, BookOpen, ShieldCheck, User, IdCard } from "lucide-react";
 import { authAPI } from "../lib/api";
@@ -7,9 +7,10 @@ import { useAuthStore } from "../store/auth";
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { setAuth } = useAuthStore();
   const [step, setStep] = useState<"request" | "verify">("request");
-  const [role, setRole] = useState<"mahasiswa" | "admin" | "super_admin">("mahasiswa");
+  const [role, setRole] = useState<"mahasiswa" | "admin">("mahasiswa");
   const [nim, setNim] = useState("");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -40,7 +41,7 @@ export default function LoginPage() {
     try {
       const res = await authAPI.verifyOtp(nim.trim(), email.trim(), code.trim(), role);
       setAuth(res.data.user, res.data.tokens.access_token, res.data.tokens.refresh_token);
-      navigate("/");
+      navigate((location.state as { from?: string } | null)?.from ?? "/", { replace: true });
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { error?: { message?: string } } } };
       setError(axiosErr?.response?.data?.error?.message || "Invalid or expired code");
@@ -90,7 +91,7 @@ export default function LoginPage() {
                 {step === "request" ? (
                   <form onSubmit={requestCode} className="space-y-4">
                     {/* Role selector */}
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={() => setRole("mahasiswa")}
@@ -112,17 +113,6 @@ export default function LoginPage() {
                         }`}
                       >
                         <IdCard className="w-4 h-4" /> Admin
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setRole("super_admin")}
-                        className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors ${
-                          role === "super_admin"
-                            ? "border-primary bg-primary text-white"
-                            : "border-border text-text hover:bg-surface-alt"
-                        }`}
-                      >
-                        <ShieldCheck className="w-4 h-4" /> Super Admin
                       </button>
                     </div>
 

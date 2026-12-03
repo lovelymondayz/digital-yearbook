@@ -224,19 +224,20 @@ export default function FlipBookScene({
     );
   }
 
+  // A3 portrait page ratio (297:420 = 1/√2). With two pages side by side the
+  // open spread is A3 landscape (1.414:1) — closer to print proportions than
+  // the previous narrow spread, and the fixed camera still frames it without
+  // clipping at every breakpoint.
+  const PAGE_ASPECT = 1 / Math.SQRT2;
+
   // Viewport-responsive zoom scale for the 3D FlipBook (quick_flipbook).
   // Kept on the same object shape the caller's updateBookScale expects.
   const updateBookScale = () => {
     const w = window.innerWidth;
     const book = scaleRefRef.current;
     if (!book) return;
-    if (w < 640) {
-      book.scale.set(3.5, 4.2, 5);
-    } else if (w < 1024) {
-      book.scale.set(3.5, 5.4, 5);
-    } else {
-      book.scale.set(3.5, 6.4, 5);
-    }
+    const height = w < 640 ? 4.2 : w < 1024 ? 5.4 : 6.4;
+    book.scale.set(height * PAGE_ASPECT, height, 5);
   };
 
   useEffect(() => {

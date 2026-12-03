@@ -250,18 +250,21 @@ export default function FlipBookPage() {
     <div className="fixed inset-0 z-50 bg-surface text-text font-sans">
       {/* Minimal top header */}
       <div className="absolute top-0 left-0 right-0 z-20 bg-white/80 backdrop-blur border-b border-slate-200">
-        <div className="max-w-6xl mx-auto px-4 md:px-8 h-12 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2 group">
+        <div className="relative max-w-6xl mx-auto px-4 md:px-8 h-12 flex items-center">
+          <Link
+            to="/"
+            className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2 group pointer-events-auto"
+          >
             <img
               src="/thamrin-logo.png"
               alt="Thamrin University"
-              className="h-6 w-auto object-contain"
+              className="h-6 w-auto object-contain pointer-events-none"
             />
-            <span className="text-xs font-semibold text-slate-700 group-hover:text-primary transition-colors">
+            <span className="hidden sm:inline text-xs font-semibold text-slate-700 group-hover:text-primary transition-colors">
               Thamrin Digital Yearbook
             </span>
           </Link>
-          <div className="flex items-center gap-3">
+          <div className="ml-auto flex items-center gap-3">
             <button
               onClick={downloadPdf}
               disabled={exportingPdf}
