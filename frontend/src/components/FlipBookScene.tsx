@@ -215,7 +215,11 @@ export default function FlipBookScene({
   scaleRef,
 }: FlipBookSceneProps) {
   const canvasRef = useRef<any>(null);
-  const scaleRefRef = useRef<any>(null);
+  // Honour the caller-owned ref so page-level scale logic and the in-scene
+  // resize handler operate on the same FlipBook instance; only fall back to a
+  // local ref when the component is mounted without one.
+  const localScaleRef = useRef<any>(null);
+  const scaleRefRef = scaleRef ?? localScaleRef;
   if (!pages || pages.length === 0) {
     return (
       <div className="flex h-full items-center justify-center text-text/50">

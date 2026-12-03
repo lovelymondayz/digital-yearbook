@@ -385,18 +385,18 @@ export default function FlipBookPage() {
 
           <button
             onClick={() => setZoomPage(currentPage)}
-            className="p-3 min-h-[44px] min-w-[44px] rounded-lg bg-surface-alt/90 hover:bg-surface-alt border border-border transition-colors md:p-2"
             title="Zoom into this page"
             aria-label="Zoom into this page"
+            className="flex items-center justify-center p-3 min-h-[44px] min-w-[44px] rounded-lg bg-surface-alt/90 hover:bg-surface-alt border border-border transition-colors md:p-2"
           >
             <ZoomIn className="w-4 h-4 text-text-muted" />
           </button>
 
           <button
             onClick={() => setGridOpen(true)}
-            className="p-3 min-h-[44px] min-w-[44px] rounded-lg bg-surface-alt/90 hover:bg-surface-alt border border-border transition-colors md:p-2"
             title="View all pages"
             aria-label="View all pages"
+            className="flex items-center justify-center p-3 min-h-[44px] min-w-[44px] rounded-lg bg-surface-alt/90 hover:bg-surface-alt border border-border transition-colors md:p-2"
           >
             <LayoutGrid className="w-4 h-4 text-text-muted" />
           </button>
