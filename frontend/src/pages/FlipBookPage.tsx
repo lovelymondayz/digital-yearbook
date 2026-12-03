@@ -39,6 +39,7 @@ export default function FlipBookPage() {
   const [preload, setPreload] = useState({ loaded: 0, total: 0 });
   const pointerDownRef = useRef<{ x: number; y: number } | null>(null);
   const swipeRef = useRef(false);
+  const scaleRefRef = useRef<any>(null);
 
   // Desktop (>= 768px) shows a 2-page spread; mobile shows a single page.
   const [isDesktop, setIsDesktop] = useState(
@@ -342,6 +343,7 @@ export default function FlipBookPage() {
               onPageChange={handlePageChange}
               spread
               controllerRef={controllerRef}
+              scaleRef={scaleRefRef}
             />
           ) : (
             <FlipBookMobile
