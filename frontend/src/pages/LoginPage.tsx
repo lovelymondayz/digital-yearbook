@@ -167,7 +167,7 @@ export default function LoginPage() {
                           required
                         />
                       </div>
-                      {isThamrinEmail && (
+                      {isThamrinEmail && role !== "admin" && (
                         <div className="mt-2 flex items-center justify-between gap-2">
                           <span className="text-xs text-black/60">OTP via email — NIM not required</span>
                           <span className="text-xs font-mono text-primary">@thamrin.ac.id</span>

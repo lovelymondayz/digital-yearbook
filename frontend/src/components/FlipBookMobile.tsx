@@ -44,6 +44,8 @@ export default function FlipBookMobile({
         const target = Math.min(Math.max(page, 1), pages.length);
         if (target !== shownPage) onPageChange(target);
       },
+      // Mobile shows a single page, so the picker always resolves to it.
+      pickPage: () => shownPage,
     };
     return () => {
       if (controllerRef) controllerRef.current = null;

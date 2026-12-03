@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useParams, Link } from "react-router-dom";
 import { lazy, Suspense } from "react";
-import { ArrowLeft, ArrowRight, ZoomIn, LayoutGrid, Search, Download } from "lucide-react";
+import { ArrowLeft, ArrowRight, ZoomIn, LayoutGrid, Download } from "lucide-react";
 import { playPageFlip } from "../lib/sound";
 import type { FlipBookController } from "../components/FlipBookScene";
 import { withSize } from "../lib/assetUrl";
@@ -35,7 +35,6 @@ export default function FlipBookPage() {
   const [zoomPage, setZoomPage] = useState<number | null>(null);
   const [gridOpen, setGridOpen] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
   const [textureManager, setTextureManager] = useState<PageTextureManager | null>(null);
   const [preload, setPreload] = useState({ loaded: 0, total: 0 });
   const pointerDownRef = useRef<{ x: number; y: number } | null>(null);
@@ -103,20 +102,11 @@ export default function FlipBookPage() {
     return () => window.removeEventListener("keydown", handleKey);
   }, [goNext, goPrev, zoomPage]);
 
-  // Lightweight in-yearbook page search by filename.
-  const filteredPages = useMemo(() => {
-    if (!data?.pages) return [];
-    if (!searchQuery.trim()) return data.pages;
-    const q = searchQuery.toLowerCase();
-    return data.pages.filter((p) =>
-      (p.original_file_name || "").toLowerCase().includes(q)
-    );
-  }, [data, searchQuery]);
-
   // Base proxy URLs — the grid overview appends its own thumbnail size.
-  const basePages = useMemo(() => filteredPages.map((p) => p.image_url), [
-    filteredPages,
-  ]);
+  const basePages = useMemo(
+    () => data?.pages.map((p) => p.image_url) ?? [],
+    [data]
+  );
 
   // The 3D book, mobile view and zoom overlay render at screen size, so they
   // request the 1440px preview variant instead of the 35 MB original PNG —
@@ -127,19 +117,8 @@ export default function FlipBookPage() {
     basePages,
   ]);
 
-  // Jump to the first match as the user types.
-  useEffect(() => {
-    if (searchQuery.trim() && filteredPages.length > 0) {
-      const first = filteredPages[0].page_number;
-      if (first !== currentPage) {
-        jumpToPage(first);
-      }
-    }
-  }, [searchQuery, filteredPages, currentPage, jumpToPage]);
-
   // Fetch flipbook data
   useEffect(() => {
-    setSearchQuery("");
     // Drop the previous year's book so the loading gate re-arms.
     setLoading(true);
     setTextureManager(null);
@@ -340,7 +319,11 @@ export default function FlipBookPage() {
           }
           if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6)
             return;
-          if (currentPage >= 1) setZoomPage(currentPage);
+          // Zoom the page under the cursor. Desktop spreads resolve left/right
+          // independently; a hit on the blank padded sheet is ignored.
+          const picked = controllerRef.current?.pickPage(e.clientX, e.clientY);
+          if (picked == null) return;
+          setZoomPage(picked);
         }}
       >
         <Suspense
@@ -372,7 +355,7 @@ export default function FlipBookPage() {
 
       {/* Bottom toolbar — all controls in one row */}
       {bookPages.length > 0 && (
-        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex max-w-[calc(100vw-1rem)] flex-wrap items-center justify-center gap-2 px-2 md:bottom-4 md:flex-nowrap md:px-0">
+        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex max-w-[calc(100vw-1rem)] flex-nowrap items-center justify-center gap-1.5 px-3 mb-[env(safe-area-inset-bottom)] md:bottom-4 md:gap-2 md:px-0">
           <div className="w-px h-6 bg-border mx-1" />
 
           <button
@@ -383,7 +366,7 @@ export default function FlipBookPage() {
             <ArrowLeft className="w-4 h-4" />
           </button>
 
-          <span className="text-text-subtle text-sm tabular-nums min-w-[5rem] text-center">
+          <span className="text-text-subtle text-xs md:text-sm tabular-nums min-w-[4.5rem] md:min-w-[5rem] text-center">
             Page {currentPage} of {bookPages.length}
           </span>
 
@@ -396,17 +379,6 @@ export default function FlipBookPage() {
           </button>
 
           <div className="w-px h-6 bg-border mx-1" />
-
-          <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-muted pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search..."
-              className="rounded-full bg-surface-alt/90 border border-border pl-8 pr-3 py-2.5 text-xs text-text placeholder:text-text-subtle focus:outline-none focus:border-primary w-28 min-h-[44px] md:w-32 md:py-1.5"
-            />
-          </div>
 
           <button
             onClick={() => setZoomPage(currentPage)}
