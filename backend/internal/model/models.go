@@ -192,7 +192,6 @@ type LoginRequest struct {
 	Password string `json:"password,omitempty"`
 	Role     string `json:"role,omitempty"`
 	NIM     string `json:"nim,omitempty"`
-	NIK     string `json:"nik,omitempty"`
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message,omitempty"`
 }

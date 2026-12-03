@@ -56,9 +56,10 @@ func (s *AuthService) Register(ctx context.Context, req model.RegisterRequest) (
 
 // Update login to OTP-based: verify identity, send OTP, then verify OTP to get tokens
 func (s *AuthService) Login(ctx context.Context, req model.LoginRequest) (*model.User, *model.TokenPair, error) {
-	// Determine identity fields based on role
+	// Determine identity fields based on role. Staff and students use NIM+email;
+	// karyawan (and auto-detect without a NIM) uses email only. NIK is no longer
+	// used in any auth flow.
 	nim := strings.TrimSpace(req.NIM)
-	nik := strings.TrimSpace(req.NIK)
 	email := strings.ToLower(strings.TrimSpace(req.Email))
 
 	if email == "" {
@@ -71,45 +72,20 @@ func (s *AuthService) Login(ctx context.Context, req model.LoginRequest) (*model
 	var query string
 	var args []interface{}
 
-	if req.Role != "" {
-		// Admin: NIK + email
-		if req.Role == "admin" {
-			query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url, created_at, updated_at
-					FROM users WHERE email = $1 AND nik = $2 AND deleted_at IS NULL`
-			args = []interface{}{email, nik}
-		} else if req.Role == "karyawan" {
-			// Karyawan: email only
-			query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url, created_at, updated_at
-					FROM users WHERE email = $1 AND deleted_at IS NULL`
-			args = []interface{}{email}
-		} else if req.Role == "mahasiswa" {
-			// Mahasiswa: NIM + email
-			query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url, created_at, updated_at
-					FROM users WHERE email = $1 AND nim = $2 AND deleted_at IS NULL`
-			args = []interface{}{email, nim}
-		} else {
-			return nil, nil, fmt.Errorf("invalid role")
-		}
-	} else {
-		// Auto-detect role based on available identity fields
-		query = `
-			SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url, created_at, updated_at
-			FROM users WHERE email = $1 AND deleted_at IS NULL
-		`
-		args = []interface{}{email}
+	if req.Role != "" && req.Role != "admin" && req.Role != "karyawan" && req.Role != "mahasiswa" && req.Role != "super_admin" {
+		return nil, nil, fmt.Errorf("invalid role")
+	}
 
-		// If NIM is provided, try mahasiswa
-		if nim != "" {
-			query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url, created_at, updated_at
-					FROM users WHERE email = $1 AND nim = $2 AND deleted_at IS NULL`
-			args = []interface{}{email, nim}
-		}
-		// If NIK is provided, try admin
-		if nik != "" {
-			query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url, created_at, updated_at
-					FROM users WHERE email = $1 AND nik = $2 AND deleted_at IS NULL`
-			args = []interface{}{email, nik}
-		}
+	if req.Role == "karyawan" || (req.Role == "" && nim == "") {
+		// karyawan or auto-detect without identity: email only
+		query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url, created_at, updated_at
+				FROM users WHERE email = $1 AND deleted_at IS NULL`
+		args = []interface{}{email}
+	} else {
+		// admin, mahasiswa, super_admin, or auto-detect with NIM: NIM + email
+		query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url, created_at, updated_at
+				FROM users WHERE email = $1 AND nim = $2 AND deleted_at IS NULL`
+		args = []interface{}{email, nim}
 	}
 
 	err := s.db.QueryRow(ctx, query, args...).Scan(

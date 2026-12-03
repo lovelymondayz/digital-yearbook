@@ -101,19 +101,16 @@ func (s *AuthService) RequestOTP(ctx context.Context, nim, email, role, ip, user
 	var args []interface{}
 
 	// Service accounts and non-admin @thamrin.ac.id addresses authenticate by
-	// email alone. Admin keeps NIK+email for every other address; gmail
-	// students keep NIM+email; karyawan/unknown stay email-only.
+	// email alone. Admin and mahasiswa both use NIM+email for every other
+	// address (NIK is no longer used); karyawan/unknown stay email-only.
 	switch {
 	case isOTPServiceAccount(email):
 		query = `SELECT id FROM users WHERE email = $1 AND status = 'active' AND deleted_at IS NULL`
 		args = []interface{}{email}
-	case role == "admin":
-		query = `SELECT id FROM users WHERE nik = $1 AND email = $2 AND status = 'active' AND deleted_at IS NULL`
-		args = []interface{}{nim, email}
 	case strings.HasSuffix(email, "@thamrin.ac.id"):
 		query = `SELECT id FROM users WHERE email = $1 AND status = 'active' AND deleted_at IS NULL`
 		args = []interface{}{email}
-	case role == "mahasiswa" || role == "super_admin":
+	case role == "admin" || role == "mahasiswa" || role == "super_admin":
 		query = `SELECT id FROM users WHERE nim = $1 AND email = $2 AND status = 'active' AND deleted_at IS NULL`
 		args = []interface{}{nim, email}
 	default:
@@ -186,25 +183,20 @@ func (s *AuthService) VerifyOTP(ctx context.Context, nim, email, role, code, ip,
 	var args []interface{}
 
 	// Same ordering as RequestOTP: service accounts and non-admin @thamrin.ac.id
-	// addresses verify by email alone; admin keeps NIK+email; gmail students
-	// verify by NIM+email.
+	// addresses verify by email alone; admin, mahasiswa and super_admin use
+	// NIM+email (NIK is no longer used).
 	switch {
 	case isOTPServiceAccount(email):
 		query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
 			created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
 			FROM users WHERE email = $1 AND deleted_at IS NULL`
 		args = []interface{}{email}
-	case role == "admin":
-		query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
-		created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
-		FROM users WHERE nik = $1 AND email = $2 AND deleted_at IS NULL`
-		args = []interface{}{nim, email}
 	case strings.HasSuffix(email, "@thamrin.ac.id"):
 		query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
 			created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
 			FROM users WHERE email = $1 AND deleted_at IS NULL`
 		args = []interface{}{email}
-	case role == "mahasiswa" || role == "super_admin":
+	case role == "admin" || role == "mahasiswa" || role == "super_admin":
 		query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
 			created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
 			FROM users WHERE nim = $1 AND email = $2 AND deleted_at IS NULL`
