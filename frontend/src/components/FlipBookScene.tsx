@@ -36,16 +36,15 @@ interface FlipBookSceneProps {
   scaleRef?: React.MutableRefObject<any>;
 }
 
+/** Height for the current viewport breakpoint. */
+function responsiveBookHeight() {
+  const w = window.innerWidth;
+  return w < 640 ? 4.2 : w < 1024 ? 5.4 : 6.4;
+}
+
 /** Viewport-responsive scale applied to the real FlipBook instance. */
 function applyResponsiveBookScale(book: FlipBook) {
-  const w = window.innerWidth;
-  if (w < 640) {
-    book.scale.set(3.5, 4.2, 5);
-  } else if (w < 1024) {
-    book.scale.set(3.5, 5.4, 5);
-  } else {
-    book.scale.set(3.5, 6.4, 5);
-  }
+  book.scale.set(3.5, responsiveBookHeight(), 5);
 }
 
 function Book({
@@ -130,6 +129,14 @@ function Book({
   useFrame(() => {
     const delta = clock.getDelta();
     book.animate(delta);
+
+    // Enforce the breakpoint scale every frame: some consumers hold the
+    // FlipBook instance through scaleRef and may write book.scale. Re-asserting
+    // here keeps the rendered size identical whether that ref is passed or not.
+    const targetHeight = responsiveBookHeight();
+    if (Math.abs(book.scale.y - targetHeight) > 1e-4) {
+      book.scale.set(3.5, targetHeight, 5);
+    }
 
     // Keep the resident texture window centred on the page being turned to.
     // No-ops while the window is already warm, so calling it per frame is free.
