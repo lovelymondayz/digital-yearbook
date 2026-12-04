@@ -2,7 +2,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { Color, AmbientLight, DirectionalLight, Clock, Raycaster, Vector2, Mesh } from "three";
 import { FlipBook } from "quick_flipbook";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { PageTextureManager } from "../lib/pageTextures";
 
 /** Imperative handle the page uses for its shared Next/Previous buttons. */
@@ -81,13 +81,18 @@ function Book({
       pageSubdivisions: 20,
     });
     bookRef.current = instance;
-    applyResponsiveBookScale(instance);
-    if (scaleRef) scaleRef.current = instance;
     return instance;
   }, []);
 
-  // Keep the book sized to the viewport; scaling happens on the same instance
-  // that is stored in the caller-owned ref.
+  // Size the real instance once mounted, then keep it in sync with the
+  // viewport. The caller-owned scaleRef is write-only for this component: the
+  // parent receives the instance but never drives book.scale, so there is only
+  // one sizing authority and navigation keeps working off the same instance.
+  useLayoutEffect(() => {
+    applyResponsiveBookScale(book);
+    if (scaleRef) scaleRef.current = book;
+  }, [book, scaleRef]);
+
   useEffect(() => {
     const onResize = () => {
       if (bookRef.current) applyResponsiveBookScale(bookRef.current);
