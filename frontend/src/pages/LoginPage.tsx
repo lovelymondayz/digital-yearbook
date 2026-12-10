@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Mail, BookOpen, ShieldCheck, User, IdCard } from "lucide-react";
+import { Mail, BookOpen, ShieldCheck } from "lucide-react";
 import { authAPI } from "../lib/api";
 import { useAuthStore } from "../store/auth";
 
@@ -10,7 +10,7 @@ export default function LoginPage() {
   const location = useLocation();
   const { setAuth } = useAuthStore();
   const [step, setStep] = useState<"request" | "verify">("request");
-  const [role, setRole] = useState<"mahasiswa" | "admin">("mahasiswa");
+  const [role] = useState<"mahasiswa">("mahasiswa");
   const [nim, setNim] = useState("");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -90,58 +90,18 @@ export default function LoginPage() {
               >
                 {step === "request" ? (
                   <form onSubmit={requestCode} className="space-y-4">
-                    {/* Role selector */}
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setRole("mahasiswa")}
-                        className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors ${
-                          role === "mahasiswa"
-                            ? "border-primary bg-primary text-white"
-                            : "border-border text-text hover:bg-surface-alt"
-                        }`}
-                      >
-                        <User className="w-4 h-4" /> Mahasiswa
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setRole("admin")}
-                        className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors ${
-                          role === "admin"
-                            ? "border-primary bg-primary text-white"
-                            : "border-border text-text hover:bg-surface-alt"
-                        }`}
-                      >
-                        <IdCard className="w-4 h-4" /> Admin
-                      </button>
+                    {/* Identity field — NIM for every account (no NIK/admin path) */}
+                    <div>
+                      <label className="block text-sm text-text/60 mb-1">NIM</label>
+                      <input
+                        type="text"
+                        value={nim}
+                        onChange={(e) => setNim(e.target.value)}
+                        placeholder="e.g. 1035252001"
+                        className="input"
+                        required={!isThamrinEmail}
+                      />
                     </div>
-
-                    {/* Identity field depends on role */}
-                    {role === "admin" ? (
-                      <div>
-                        <label className="block text-sm text-text/60 mb-1">NIK</label>
-                        <input
-                          type="text"
-                          value={nim}
-                          onChange={(e) => setNim(e.target.value)}
-                          placeholder="e.g. 3202123123212321"
-                          className="input"
-                          required={!isThamrinEmail}
-                        />
-                      </div>
-                    ) : (
-                      <div>
-                        <label className="block text-sm text-text/60 mb-1">NIM</label>
-                        <input
-                          type="text"
-                          value={nim}
-                          onChange={(e) => setNim(e.target.value)}
-                          placeholder="e.g. 1035252001"
-                          className="input"
-                          required={!isThamrinEmail}
-                        />
-                      </div>
-                    )}
 
                     {/* Email field */}
                     <div>
@@ -157,7 +117,7 @@ export default function LoginPage() {
                           required
                         />
                       </div>
-                      {isThamrinEmail && role !== "admin" && (
+                      {isThamrinEmail && (
                         <div className="mt-2 flex items-center justify-between gap-2">
                           <span className="text-xs text-black/60">OTP via email — NIM not required</span>
                           <span className="text-xs font-mono text-primary">@thamrin.ac.id</span>
@@ -205,7 +165,6 @@ export default function LoginPage() {
                         setStep("request");
                         setCode("");
                         setNotice("");
-                        setRole("mahasiswa");
                       }}
                       className="w-full text-sm text-text/60 hover:text-text"
                     >

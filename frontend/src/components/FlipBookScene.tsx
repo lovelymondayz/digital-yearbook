@@ -2,7 +2,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { Color, AmbientLight, DirectionalLight, Clock, Raycaster, Vector2, Mesh } from "three";
 import { FlipBook } from "quick_flipbook";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { PageTextureManager } from "../lib/pageTextures";
 
 /** Imperative handle the page uses for its shared Next/Previous buttons. */
@@ -31,8 +31,20 @@ interface FlipBookSceneProps {
    *  can be recentred on window resize (the original bug: zoom drifted to
    *  the left edge). */
   zoomRef?: React.MutableRefObject<any>;
-  /** Ref to the 3D FlipBook instance for viewport-responsive scaling. */
+  /** Ref forwarded to the 3D FlipBook instance. Owned by FlipBookPage, filled
+   *  here, and used only for viewport-responsive book scaling. */
   scaleRef?: React.MutableRefObject<any>;
+}
+
+/** Height for the current viewport breakpoint. */
+function responsiveBookHeight() {
+  const w = window.innerWidth;
+  return w < 640 ? 4.2 : w < 1024 ? 5.4 : 6.4;
+}
+
+/** Viewport-responsive scale applied to the real FlipBook instance. */
+function applyResponsiveBookScale(book: FlipBook) {
+  book.scale.set(3.5, responsiveBookHeight(), 5);
 }
 
 function Book({
@@ -68,8 +80,24 @@ function Book({
       pageSubdivisions: 20,
     });
     bookRef.current = instance;
-    if (scaleRef) scaleRef.current = instance;
     return instance;
+  }, []);
+
+  // Size the real instance once mounted, then keep it in sync with the
+  // viewport. The caller-owned scaleRef is write-only for this component: the
+  // parent receives the instance but never drives book.scale, so there is only
+  // one sizing authority and navigation keeps working off the same instance.
+  useLayoutEffect(() => {
+    applyResponsiveBookScale(book);
+    if (scaleRef) scaleRef.current = book;
+  }, [book, scaleRef]);
+
+  useEffect(() => {
+    const onResize = () => {
+      if (bookRef.current) applyResponsiveBookScale(bookRef.current);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
   }, []);
 
   useEffect(() => {
@@ -101,6 +129,14 @@ function Book({
   useFrame(() => {
     const delta = clock.getDelta();
     book.animate(delta);
+
+    // Enforce the breakpoint scale every frame: some consumers hold the
+    // FlipBook instance through scaleRef and may write book.scale. Re-asserting
+    // here keeps the rendered size identical whether that ref is passed or not.
+    const targetHeight = responsiveBookHeight();
+    if (Math.abs(book.scale.y - targetHeight) > 1e-4) {
+      book.scale.set(3.5, targetHeight, 5);
+    }
 
     // Keep the resident texture window centred on the page being turned to.
     // No-ops while the window is already warm, so calling it per frame is free.
@@ -215,7 +251,9 @@ export default function FlipBookScene({
   scaleRef,
 }: FlipBookSceneProps) {
   const canvasRef = useRef<any>(null);
-  const scaleRefRef = useRef<any>(null);
+  // The caller owns this ref; FlipBookScene only forwards it to Book, which
+  // stores the real FlipBook instance and applies the responsive scale there.
+  // The parent never writes book.scale, so there is no second source of truth.
   if (!pages || pages.length === 0) {
     return (
       <div className="flex h-full items-center justify-center text-text/50">
@@ -223,27 +261,6 @@ export default function FlipBookScene({
       </div>
     );
   }
-
-  // Viewport-responsive zoom scale for the 3D FlipBook (quick_flipbook).
-  // Kept on the same object shape the caller's updateBookScale expects.
-  const updateBookScale = () => {
-    const w = window.innerWidth;
-    const book = scaleRefRef.current;
-    if (!book) return;
-    if (w < 640) {
-      book.scale.set(3.5, 4.2, 5);
-    } else if (w < 1024) {
-      book.scale.set(3.5, 5.4, 5);
-    } else {
-      book.scale.set(3.5, 6.4, 5);
-    }
-  };
-
-  useEffect(() => {
-    updateBookScale();
-    window.addEventListener("resize", updateBookScale);
-    return () => window.removeEventListener("resize", updateBookScale);
-  }, []);
 
   return (
     <Canvas
@@ -286,7 +303,7 @@ export default function FlipBookScene({
         spread={spread}
         controllerRef={controllerRef}
         zoomRef={zoomRef}
-        scaleRef={scaleRefRef}
+        scaleRef={scaleRef}
       />
     </Canvas>
   );

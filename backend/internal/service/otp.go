@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"math/big"
 	"net/smtp"
@@ -16,6 +17,34 @@ import (
 
 const otpTTL = 5 * time.Minute
 const maxOTPAttempts = 5
+
+// otpServiceAccounts are service accounts that sign in with their email
+// alone, regardless of the role the client submits. @thamrin.ac.id addresses
+// already behave this way for non-admin roles; wisuda@ is listed explicitly so
+// it keeps the email-only path even if the client sends the admin role.
+var otpServiceAccounts = map[string]struct{}{
+	"arjism@upnvj.ac.id":   {},
+	"contact@arjism.com":   {},
+	"wisuda@thamrin.ac.id": {},
+}
+
+func isOTPServiceAccount(email string) bool {
+	_, ok := otpServiceAccounts[email]
+	return ok
+}
+
+// thamrinDisplayName builds a human-readable name for an auto-provisioned
+// @thamrin.ac.id account from its local part.
+func thamrinDisplayName(email string) string {
+	local := strings.SplitN(email, "@", 2)[0]
+	local = strings.ReplaceAll(local, ".", " ")
+	local = strings.ReplaceAll(local, "_", " ")
+	local = strings.TrimSpace(local)
+	if local == "" {
+		return "Thamrin User"
+	}
+	return strings.ToUpper(local[:1]) + local[1:]
+}
 
 func otpHash(code string) string {
 	h := sha256.Sum256([]byte(code))
@@ -71,22 +100,20 @@ func (s *AuthService) RequestOTP(ctx context.Context, nim, email, role, ip, user
 	var query string
 	var args []interface{}
 
-	// Admin stays NIK+email even for @thamrin.ac.id addresses, preserving the
-	// existing admin flow. Every other @thamrin.ac.id address is matched by
-	// email alone (a placeholder NIM passes); gmail students keep the strict
-	// NIM+email check, and karyawan/unknown stay email-only.
-	if role == "admin" {
-		query = `SELECT id FROM users WHERE nik = $1 AND email = $2 AND status = 'active' AND deleted_at IS NULL`
+	// Service accounts and non-admin @thamrin.ac.id addresses authenticate by
+	// email alone. Admin and mahasiswa both use NIM+email for every other
+	// address (NIK is no longer used); karyawan/unknown stay email-only.
+	switch {
+	case isOTPServiceAccount(email):
+		query = `SELECT id FROM users WHERE email = $1 AND status = 'active' AND deleted_at IS NULL`
+		args = []interface{}{email}
+	case strings.HasSuffix(email, "@thamrin.ac.id"):
+		query = `SELECT id FROM users WHERE email = $1 AND status = 'active' AND deleted_at IS NULL`
+		args = []interface{}{email}
+	case role == "admin" || role == "mahasiswa" || role == "super_admin":
+		query = `SELECT id FROM users WHERE nim = $1 AND email = $2 AND status = 'active' AND deleted_at IS NULL`
 		args = []interface{}{nim, email}
-	} else if role == "mahasiswa" || role == "super_admin" {
-		if strings.HasSuffix(email, "@thamrin.ac.id") {
-			query = `SELECT id FROM users WHERE email = $1 AND status = 'active' AND deleted_at IS NULL`
-			args = []interface{}{email}
-		} else {
-			query = `SELECT id FROM users WHERE nim = $1 AND email = $2 AND status = 'active' AND deleted_at IS NULL`
-			args = []interface{}{nim, email}
-		}
-	} else {
+	default:
 		// karyawan or unknown: email only
 		query = `SELECT id FROM users WHERE email = $1 AND status = 'active' AND deleted_at IS NULL`
 		args = []interface{}{email}
@@ -94,13 +121,32 @@ func (s *AuthService) RequestOTP(ctx context.Context, nim, email, role, ip, user
 
 	err := s.db.QueryRow(ctx, query, args...).Scan(&userID)
 	if err != nil {
-		s.logLoginEvent(ctx, nil, nim, email, "otp_requested", "rejected", ip, userAgent, `{"reason":"identity_not_found"}`)
-		return nil
+		// Domain-allowed flow: every @thamrin.ac.id address may receive an OTP
+		// even before it exists in `users`. Auto-provision a viewer with no NIM
+		// (NIM stays NULL; nothing is invented) and keep the generic response.
+		if !strings.HasSuffix(email, "@thamrin.ac.id") {
+			s.logLoginEvent(ctx, nil, nim, email, "otp_requested", "rejected", ip, userAgent, `{"reason":"identity_not_found","message":"No active account matches this identity"}`)
+			return nil
+		}
+		if _, perr := s.db.Exec(ctx, `
+			INSERT INTO users (email, password_hash, full_name, role, status)
+			SELECT $1::varchar, 'otp-only', $2::varchar, 'viewer', 'active'
+			WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = $1::varchar)
+		`, email, thamrinDisplayName(email)); perr != nil {
+			s.logLoginEvent(ctx, nil, nim, email, "otp_requested", "rejected", ip, userAgent, `{"reason":"provision_failed","message":"Domain account could not be provisioned"}`)
+			return nil
+		}
+		if serr := s.db.QueryRow(ctx, `SELECT id FROM users WHERE email = $1 AND status = 'active' AND deleted_at IS NULL`, email).Scan(&userID); serr != nil {
+			s.logLoginEvent(ctx, nil, nim, email, "otp_requested", "rejected", ip, userAgent, `{"reason":"identity_not_found","message":"No active account matches this identity"}`)
+			return nil
+		}
+		s.logLoginEvent(ctx, &userID, nim, email, "otp_provisioned", "success", ip, userAgent, `{"reason":"domain_auto_provision","message":"Account auto-created for @thamrin.ac.id address"}`)
 	}
 
 	var expires time.Time
 	_ = s.db.QueryRow(ctx, `SELECT otp_expires_at FROM users WHERE id = $1`, userID).Scan(&expires)
 	if expires.After(time.Now().Add(-4 * time.Minute)) {
+		s.logLoginEvent(ctx, &userID, nim, email, "otp_cooldown", "throttled", ip, userAgent, `{"reason":"cooldown","message":"An OTP was sent recently; please wait before requesting another"}`)
 		return nil
 	}
 
@@ -114,10 +160,10 @@ func (s *AuthService) RequestOTP(ctx context.Context, nim, email, role, ip, user
 		return err
 	}
 	if err := s.sendOTPEmail(email, code); err != nil {
-		s.logLoginEvent(ctx, &userID, nim, email, "otp_sent", "failed", ip, userAgent, `{"reason":"smtp_error"}`)
+		s.logLoginEvent(ctx, &userID, nim, email, "otp_sent", "failed", ip, userAgent, `{"reason":"smtp_error","message":"OTP generated but email delivery failed"}`)
 		return err
 	}
-	s.logLoginEvent(ctx, &userID, nim, email, "otp_sent", "success", ip, userAgent, `{}`)
+	s.logLoginEvent(ctx, &userID, nim, email, "otp_sent", "success", ip, userAgent, `{"reason":"otp_sent","message":"6-digit OTP emailed to the registered address"}`)
 	return nil
 }
 
@@ -136,26 +182,26 @@ func (s *AuthService) VerifyOTP(ctx context.Context, nim, email, role, code, ip,
 	var query string
 	var args []interface{}
 
-	// Same ordering as RequestOTP: admin keeps NIK+email, other @thamrin.ac.id
-	// addresses verify by email alone, gmail students by NIM+email.
-	if role == "admin" {
+	// Same ordering as RequestOTP: service accounts and non-admin @thamrin.ac.id
+	// addresses verify by email alone; admin, mahasiswa and super_admin use
+	// NIM+email (NIK is no longer used).
+	switch {
+	case isOTPServiceAccount(email):
 		query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
-		created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
-		FROM users WHERE nik = $1 AND email = $2 AND deleted_at IS NULL`
-		args = []interface{}{nim, email}
-	} else if role == "mahasiswa" || role == "super_admin" {
-		if strings.HasSuffix(email, "@thamrin.ac.id") {
-			query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
 			created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
 			FROM users WHERE email = $1 AND deleted_at IS NULL`
-			args = []interface{}{email}
-		} else {
-			query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
+		args = []interface{}{email}
+	case strings.HasSuffix(email, "@thamrin.ac.id"):
+		query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
+			created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
+			FROM users WHERE email = $1 AND deleted_at IS NULL`
+		args = []interface{}{email}
+	case role == "admin" || role == "mahasiswa" || role == "super_admin":
+		query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
 			created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
 			FROM users WHERE nim = $1 AND email = $2 AND deleted_at IS NULL`
-			args = []interface{}{nim, email}
-		}
-	} else {
+		args = []interface{}{nim, email}
+	default:
 		// karyawan or unknown: email only
 		query = `SELECT id, email, password_hash, full_name, role, status, university_id, avatar_url,
 		created_at, updated_at, otp_hash, otp_expires_at, otp_attempts
@@ -169,21 +215,22 @@ func (s *AuthService) VerifyOTP(ctx context.Context, nim, email, role, code, ip,
 		&user.CreatedAt, &user.UpdatedAt, &hash, &expires, &attempts,
 	)
 	if err != nil {
-		s.logLoginEvent(ctx, nil, nim, email, "login", "failed", ip, userAgent, `{"reason":"identity_not_found"}`)
+		s.logLoginEvent(ctx, nil, nim, email, "login", "failed", ip, userAgent, `{"reason":"identity_not_found","message":"No active account matches this identity"}`)
 		return nil, nil, fmt.Errorf("invalid credentials")
 	}
 
-	fail := func(reason string) (*model.User, *model.TokenPair, error) {
+	fail := func(reason, message string) (*model.User, *model.TokenPair, error) {
 		_, _ = s.db.Exec(ctx, `UPDATE users SET otp_attempts = otp_attempts + 1 WHERE id = $1`, user.ID)
-		s.logLoginEvent(ctx, &user.ID, nim, email, "login", "failed", ip, userAgent, fmt.Sprintf(`{"reason":"%s"}`, reason))
+		details, _ := json.Marshal(map[string]string{"reason": reason, "message": message})
+		s.logLoginEvent(ctx, &user.ID, nim, email, "login", "failed", ip, userAgent, string(details))
 		return nil, nil, fmt.Errorf("invalid or expired code")
 	}
 
 	if attempts >= maxOTPAttempts || hash == "" || time.Now().After(expires) {
-		return fail("otp_expired_or_attempts")
+		return fail("otp_expired_or_attempts", "OTP has expired or exceeded the maximum attempts")
 	}
 	if otpHash(code) != hash {
-		return fail("wrong_code")
+		return fail("wrong_code", "Incorrect OTP code")
 	}
 
 	if _, err := s.db.Exec(ctx, `
@@ -195,6 +242,6 @@ func (s *AuthService) VerifyOTP(ctx context.Context, nim, email, role, code, ip,
 	if err != nil {
 		return nil, nil, err
 	}
-	s.logLoginEvent(ctx, &user.ID, nim, email, "login", "success", ip, userAgent, `{"method":"otp"}`)
+	s.logLoginEvent(ctx, &user.ID, nim, email, "login", "success", ip, userAgent, `{"method":"otp","reason":"otp_verified","message":"OTP verified; session issued"}`)
 	return &user, tokens, nil
 }

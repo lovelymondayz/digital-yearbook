@@ -7,6 +7,7 @@ import HomePage from "./pages/HomePage";
 import FlipBookRouter from "./components/FlipBookRouter";
 
 const SITE_NAME = "Thamrin University Digital Yearbook";
+const SITE_ORIGIN = "https://buku-wisuda.thamrin.ac.id";
 
 const ROUTE_META: { match: (path: string) => boolean; title: string; description: string }[] = [
   {
@@ -59,9 +60,10 @@ function setMeta(attr: "name" | "property", key: string, content: string) {
 function getCanonicalUrl(): string {
   // Use the actual host the browser is visiting, so og:url matches the access domain.
   // If the host is not a known public domain, fall back to the primary domain.
-  const host = typeof window !== "undefined" ? window.location.hostname : "buku-digital.thamrin.ac.id";
-  const primary = "buku-digital.thamrin.ac.id";
+  const host = typeof window !== "undefined" ? window.location.hostname : "buku-wisuda.thamrin.ac.id";
+  const primary = "buku-wisuda.thamrin.ac.id";
   const publicHosts = [
+    "buku-wisuda.thamrin.ac.id",
     "buku-digital.thamrin.ac.id",
     "thamrin-yearbook.arjism.com",
     "yearbook-maulmalib.com",
@@ -86,9 +88,9 @@ function RouteMeta() {
     setMeta("property", "og:description", entry.description);
     setMeta("property", "og:site_name", SITE_NAME);
     setMeta("property", "og:url", getCanonicalUrl());
-    setMeta("property", "og:image", "/thamrin-logo.png");
+    setMeta("property", "og:image", `${SITE_ORIGIN}/header-mainpage.jpeg`);
     setMeta("name", "twitter:card", "summary_large_image");
-    setMeta("name", "twitter:image", "/thamrin-logo.png");
+    setMeta("name", "twitter:image", `${SITE_ORIGIN}/header-mainpage.jpeg`);
     setMeta("name", "twitter:image:alt", "Thamrin University Digital Yearbook");
   }, [pathname]);
   return null;
