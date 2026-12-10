@@ -139,12 +139,12 @@ export default function FlipBookPage() {
     controllerRef.current?.jumpTo(zoomPage);
   }, [zoomPage]);
 
-  // Bounds for the desktop side arrows. On desktop the flipbook reports a
-  // 0-based sheet index (the cover is shown as page 1), so the last reachable
-  // sheet is ceil(pages / 2) - 1.
-  const lastDisplayPage = isDesktop
-    ? Math.max(1, Math.ceil(bookPages.length / 2) - 1)
-    : bookPages.length;
+  // Bounds for the desktop side arrows. quick_flipbook's currentPage counts
+  // *pages turned to*, not sheets: a 4-page book reaches "page 4" and a
+  // 228-page book reaches "page 228", even though each flip turns two pages.
+  // Halving here disabled Next at the halfway spread of a long book — the
+  // button then silently ignored clicks while Previous still worked.
+  const lastDisplayPage = bookPages.length;
   const atFirstPage = currentPage <= 1;
   const atLastPage = currentPage >= lastDisplayPage;
 
