@@ -389,7 +389,7 @@ export default function FlipBookPage() {
             disabled={atFirstPage}
             title="Previous page (←)"
             aria-label="Previous page"
-            className="fixed left-3 top-1/2 z-20 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-surface-alt/90 text-text-muted shadow-sm transition-colors hover:bg-surface-alt hover:text-text disabled:pointer-events-none disabled:opacity-30 md:flex"
+            className="fixed left-3 top-1/2 z-20 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-white shadow-lg transition-colors duration-fast hover:bg-primary-hover active:bg-primary-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-white disabled:text-text-subtle disabled:opacity-40 disabled:shadow-none md:flex"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
@@ -398,7 +398,7 @@ export default function FlipBookPage() {
             disabled={atLastPage}
             title="Next page (→)"
             aria-label="Next page"
-            className="fixed right-3 top-1/2 z-20 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-surface-alt/90 text-text-muted shadow-sm transition-colors hover:bg-surface-alt hover:text-text disabled:pointer-events-none disabled:opacity-30 md:flex"
+            className="fixed right-3 top-1/2 z-20 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-primary text-white shadow-lg transition-colors duration-fast hover:bg-primary-hover active:bg-primary-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none disabled:bg-white disabled:text-text-subtle disabled:opacity-40 disabled:shadow-none md:flex"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
@@ -412,7 +412,7 @@ export default function FlipBookPage() {
 
           <button
             onClick={goPrev}
-            className="flex items-center justify-center gap-2 rounded-full bg-surface-alt/90 hover:bg-surface-alt border border-border px-4 py-3 min-h-[44px] transition-colors md:hidden"
+            className="flex items-center justify-center gap-2 rounded-full bg-primary px-4 py-3 min-h-[44px] text-white shadow-sm transition-colors duration-fast hover:bg-primary-hover active:bg-primary-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-subtle md:hidden"
             aria-label="Previous page"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -424,7 +424,7 @@ export default function FlipBookPage() {
 
           <button
             onClick={goNext}
-            className="flex items-center justify-center gap-2 rounded-full bg-surface-alt/90 hover:bg-surface-alt border border-border px-4 py-3 min-h-[44px] transition-colors md:hidden"
+            className="flex items-center justify-center gap-2 rounded-full bg-primary px-4 py-3 min-h-[44px] text-white shadow-sm transition-colors duration-fast hover:bg-primary-hover active:bg-primary-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-subtle md:hidden"
             aria-label="Next page"
           >
             <ArrowRight className="w-4 h-4" />
@@ -436,18 +436,18 @@ export default function FlipBookPage() {
             onClick={() => setZoomPage(currentPage)}
             title="Zoom into this page"
             aria-label="Zoom into this page"
-            className="flex items-center justify-center p-3 min-h-[44px] min-w-[44px] rounded-lg bg-surface-alt/90 hover:bg-surface-alt border border-border transition-colors md:p-2"
+            className="flex items-center justify-center p-3 min-h-[44px] min-w-[44px] rounded-lg border border-primary/30 bg-primary-subtle text-primary transition-colors duration-fast hover:bg-primary hover:text-white active:bg-primary-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-subtle md:p-2"
           >
-            <ZoomIn className="w-4 h-4 text-text-muted" />
+            <ZoomIn className="w-4 h-4" />
           </button>
 
           <button
             onClick={() => setGridOpen(true)}
             title="View all pages"
             aria-label="View all pages"
-            className="flex items-center justify-center p-3 min-h-[44px] min-w-[44px] rounded-lg bg-surface-alt/90 hover:bg-surface-alt border border-border transition-colors md:p-2"
+            className="flex items-center justify-center p-3 min-h-[44px] min-w-[44px] rounded-lg border border-primary/30 bg-primary-subtle text-primary transition-colors duration-fast hover:bg-primary hover:text-white active:bg-primary-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-subtle md:p-2"
           >
-            <LayoutGrid className="w-4 h-4 text-text-muted" />
+            <LayoutGrid className="w-4 h-4" />
           </button>
         </div>
       )}

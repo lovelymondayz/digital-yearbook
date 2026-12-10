@@ -121,6 +121,11 @@ export default function PageZoomOverlay({
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    // Buttons inside the viewer must keep their native click: capturing the
+    // pointer on this container retargets pointerup, so the browser dispatches
+    // click on the container and the button's onClick never runs.
+    if ((e.target as HTMLElement).closest("button, a, [role='button']")) return;
+
     e.currentTarget.setPointerCapture?.(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -226,7 +231,7 @@ export default function PageZoomOverlay({
         <div className="flex items-center gap-2">
           <button
             onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z - ZOOM_STEP))}
-            className="rounded-lg bg-white/10 p-2 hover:bg-white/20 transition-colors"
+            className="rounded-lg bg-primary/85 p-2 text-white shadow-sm transition-colors duration-fast hover:bg-primary-hover active:bg-primary-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-subtle"
             title="Zoom out"
             aria-label="Zoom out"
           >
@@ -234,7 +239,7 @@ export default function PageZoomOverlay({
           </button>
           <button
             onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z + ZOOM_STEP))}
-            className="rounded-lg bg-white/10 p-2 hover:bg-white/20 transition-colors"
+            className="rounded-lg bg-primary/85 p-2 text-white shadow-sm transition-colors duration-fast hover:bg-primary-hover active:bg-primary-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-subtle"
             title="Zoom in"
             aria-label="Zoom in"
           >
@@ -242,7 +247,7 @@ export default function PageZoomOverlay({
           </button>
           <button
             onClick={reset}
-            className="rounded-lg bg-white/10 p-2 hover:bg-white/20 transition-colors"
+            className="rounded-lg bg-primary/85 p-2 text-white shadow-sm transition-colors duration-fast hover:bg-primary-hover active:bg-primary-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-subtle"
             title="Fit to screen"
             aria-label="Fit to screen"
           >
@@ -250,7 +255,7 @@ export default function PageZoomOverlay({
           </button>
           <button
             onClick={onClose}
-            className="rounded-lg bg-white/10 p-2 hover:bg-white/20 transition-colors"
+            className="rounded-lg bg-primary/85 p-2 text-white shadow-sm transition-colors duration-fast hover:bg-primary-hover active:bg-primary-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-subtle"
             title="Close (Esc)"
             aria-label="Close zoom view"
           >
@@ -280,9 +285,12 @@ export default function PageZoomOverlay({
         {/* Page navigation — usable at any zoom, never closes the overlay */}
         {onPrev && (
           <button
-            onClick={onPrev}
+            onClick={(e) => {
+              e.stopPropagation();
+              onPrev?.();
+            }}
             disabled={page <= 1}
-            className="absolute left-2 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/10 p-3 text-white backdrop-blur transition-colors hover:bg-white/25 disabled:pointer-events-none disabled:opacity-25 sm:left-4"
+            className="absolute left-2 top-1/2 z-10 -translate-y-1/2 rounded-full bg-primary p-3 text-white shadow-lg backdrop-blur transition-colors duration-fast hover:bg-primary-hover active:bg-primary-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-subtle disabled:pointer-events-none disabled:bg-white/10 disabled:text-white/40 disabled:shadow-none sm:left-4"
             title="Previous page (←)"
             aria-label="Previous page"
           >
@@ -291,9 +299,12 @@ export default function PageZoomOverlay({
         )}
         {onNext && (
           <button
-            onClick={onNext}
+            onClick={(e) => {
+              e.stopPropagation();
+              onNext?.();
+            }}
             disabled={page >= total}
-            className="absolute right-2 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/10 p-3 text-white backdrop-blur transition-colors hover:bg-white/25 disabled:pointer-events-none disabled:opacity-25 sm:right-4"
+            className="absolute right-2 top-1/2 z-10 -translate-y-1/2 rounded-full bg-primary p-3 text-white shadow-lg backdrop-blur transition-colors duration-fast hover:bg-primary-hover active:bg-primary-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-subtle disabled:pointer-events-none disabled:bg-white/10 disabled:text-white/40 disabled:shadow-none sm:right-4"
             title="Next page (→)"
             aria-label="Next page"
           >
