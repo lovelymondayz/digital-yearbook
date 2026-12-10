@@ -41,7 +41,13 @@ export default function LoginPage() {
     try {
       const res = await authAPI.verifyOtp(nim.trim(), email.trim(), code.trim(), role);
       setAuth(res.data.user, res.data.tokens.access_token, res.data.tokens.refresh_token);
-      navigate((location.state as { from?: string } | null)?.from ?? "/", { replace: true });
+      // Return the visitor to wherever they were bounced from: router state
+      // first (AuthGate), then the ?next= the 401 interceptor writes.
+      const fromState = (location.state as { from?: string } | null)?.from;
+      const nextParam = new URLSearchParams(location.search).get("next");
+      const candidate = fromState ?? nextParam ?? "/";
+      const target = candidate.startsWith("/") && !candidate.startsWith("//") ? candidate : "/";
+      navigate(target, { replace: true });
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { error?: { message?: string } } } };
       setError(axiosErr?.response?.data?.error?.message || "Invalid or expired code");

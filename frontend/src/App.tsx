@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from "react";
 import type { ReactNode } from "react";
 import { Routes, Route, useLocation, Navigate } from "react-router-dom";
 import { useAuthStore } from "./store/auth";
+import { ensureFreshSession } from "./lib/api";
 import Layout from "./components/Layout";
 import HomePage from "./pages/HomePage";
 import FlipBookRouter from "./components/FlipBookRouter";
@@ -113,6 +114,18 @@ const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 function AuthGate({ children }: { children: ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const { pathname } = useLocation();
+
+  // Session keep-alive: refresh an expired access token on mount and then once
+  // a minute, so a long read in the flipbook never ends in a silent 401.
+  // ensureFreshSession logs out when the refresh token is gone or refused, which
+  // makes the guard below redirect to /login.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    void ensureFreshSession();
+    const id = window.setInterval(() => void ensureFreshSession(), 60_000);
+    return () => window.clearInterval(id);
+  }, [isAuthenticated]);
+
   const publicPaths = ["/login", "/admin/login", "/admin/register"];
   if (!isAuthenticated && !publicPaths.includes(pathname)) {
     return <Navigate to="/login" state={{ from: pathname }} replace />;

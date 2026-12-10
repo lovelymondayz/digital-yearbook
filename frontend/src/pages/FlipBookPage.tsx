@@ -1,13 +1,14 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useParams, Link } from "react-router-dom";
 import { lazy, Suspense } from "react";
-import { ArrowLeft, ArrowRight, ZoomIn, LayoutGrid, Download } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, ZoomIn, LayoutGrid, Download } from "lucide-react";
 import { playPageFlip } from "../lib/sound";
 import type { FlipBookController } from "../components/FlipBookScene";
 import { withSize } from "../lib/assetUrl";
 import { preloadBlobs } from "../lib/preload";
 import { PageTextureManager } from "../lib/pageTextures";
 import YearbookLoader from "../components/YearbookLoader";
+import { flipbookAPI } from "../lib/api";
 
 const FlipBookScene = lazy(() => import("../components/FlipBookScene"));
 const FlipBookMobile = lazy(() => import("../components/FlipBookMobile"));
@@ -40,6 +41,8 @@ export default function FlipBookPage() {
   const pointerDownRef = useRef<{ x: number; y: number } | null>(null);
   const swipeRef = useRef(false);
   const scaleRefRef = useRef<any>(null);
+  // OrbitControls handle — FlipBookScene drives pan/zoom target through it.
+  const zoomRefRef = useRef<any>(null);
 
   // Desktop (>= 768px) shows a 2-page spread; mobile shows a single page.
   const [isDesktop, setIsDesktop] = useState(
@@ -57,14 +60,10 @@ export default function FlipBookPage() {
     if (!year) return;
     setExportingPdf(true);
     try {
-      const API_URL = import.meta.env.VITE_API_URL || "";
-      const token = JSON.parse(localStorage.getItem("yearbook-auth") || "{}").state?.accessToken;
-      const res = await fetch(`${API_URL}/api/v1/export/yearbook/${year}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!res.ok) throw new Error("export failed");
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
+      // Goes through the shared axios instance so an expired session triggers
+      // the refresh / re-login flow instead of a silent failure.
+      const res = await flipbookAPI.exportPdf(year);
+      const url = URL.createObjectURL(res.data);
       const a = document.createElement("a");
       a.href = url;
       a.download = `yearbook-${year}.pdf`;
@@ -72,6 +71,8 @@ export default function FlipBookPage() {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+    } catch {
+      // 401 is handled by the interceptor; anything else is non-fatal here.
     } finally {
       setExportingPdf(false);
     }
@@ -117,6 +118,36 @@ export default function FlipBookPage() {
     basePages,
   ]);
 
+  // Page through the zoom overlay without closing it. Clamped, so the arrows
+  // simply stop at the first and last page.
+  const stepZoomOverlay = useCallback(
+    (dir: 1 | -1) => {
+      setZoomPage((prev) => {
+        if (prev === null) return prev;
+        const next = prev + dir;
+        if (next < 1 || next > bookPages.length) return prev;
+        return next;
+      });
+    },
+    [bookPages.length]
+  );
+
+  // Keep the 3D book (and the mobile view) on the page being read in the
+  // overlay, so closing it lands where the reader stopped.
+  useEffect(() => {
+    if (zoomPage === null) return;
+    controllerRef.current?.jumpTo(zoomPage);
+  }, [zoomPage]);
+
+  // Bounds for the desktop side arrows. On desktop the flipbook reports a
+  // 0-based sheet index (the cover is shown as page 1), so the last reachable
+  // sheet is ceil(pages / 2) - 1.
+  const lastDisplayPage = isDesktop
+    ? Math.max(1, Math.ceil(bookPages.length / 2) - 1)
+    : bookPages.length;
+  const atFirstPage = currentPage <= 1;
+  const atLastPage = currentPage >= lastDisplayPage;
+
   // Fetch flipbook data
   useEffect(() => {
     // Drop the previous year's book so the loading gate re-arms.
@@ -127,33 +158,25 @@ export default function FlipBookPage() {
   useEffect(() => {
     const load = async () => {
       try {
-        const API_URL = import.meta.env.VITE_API_URL || "";
-        const token = JSON.parse(localStorage.getItem("yearbook-auth") || "{}").state?.accessToken;
-        const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-
+        // Shared axios instance: a 401 here either refreshes the token silently
+        // or forces a redirect to /login, instead of leaving a blank page.
         if (!year) {
-          const yearsRes = await fetch(`${API_URL}/api/v1/flipbook/years`, { headers: authHeaders });
-          if (yearsRes.ok) {
-            const years = await yearsRes.json();
-            if (Array.isArray(years) && years.length > 0) {
-              years.sort(
-                (a: { year: number }, b: { year: number }) => b.year - a.year
-              );
-              const latestYear = years[0].year;
-              const res = await fetch(`${API_URL}/api/v1/flipbook/${latestYear}`, { headers: authHeaders });
-              if (res.ok) {
-                setData(await res.json());
-              }
-            }
+          const yearsRes = await flipbookAPI.years();
+          const years = yearsRes.data;
+          if (Array.isArray(years) && years.length > 0) {
+            years.sort(
+              (a: { year: number }, b: { year: number }) => b.year - a.year
+            );
+            const latestYear = years[0].year;
+            const res = await flipbookAPI.byYear(latestYear);
+            setData(res.data);
           }
         } else {
-          const res = await fetch(`${API_URL}/api/v1/flipbook/${year}`, { headers: authHeaders });
-          if (res.ok) {
-            setData(await res.json());
-          }
+          const res = await flipbookAPI.byYear(year);
+          setData(res.data);
         }
       } catch {
-        // silent
+        // Network errors are silent; auth failures are handled by the interceptor.
       } finally {
         setLoading(false);
       }
@@ -344,6 +367,8 @@ export default function FlipBookPage() {
               spread
               controllerRef={controllerRef}
               scaleRef={scaleRefRef}
+              zoomRef={zoomRefRef}
+              panEnabled
             />
           ) : (
             <FlipBookMobile
@@ -356,6 +381,30 @@ export default function FlipBookPage() {
         </Suspense>
       </div>
 
+      {/* Desktop side navigation — vertically centred on the book edges */}
+      {isDesktop && bookPages.length > 0 && zoomPage === null && (
+        <>
+          <button
+            onClick={goPrev}
+            disabled={atFirstPage}
+            title="Previous page (←)"
+            aria-label="Previous page"
+            className="fixed left-3 top-1/2 z-20 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-surface-alt/90 text-text-muted shadow-sm transition-colors hover:bg-surface-alt hover:text-text disabled:pointer-events-none disabled:opacity-30 md:flex"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          <button
+            onClick={goNext}
+            disabled={atLastPage}
+            title="Next page (→)"
+            aria-label="Next page"
+            className="fixed right-3 top-1/2 z-20 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-surface-alt/90 text-text-muted shadow-sm transition-colors hover:bg-surface-alt hover:text-text disabled:pointer-events-none disabled:opacity-30 md:flex"
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
+        </>
+      )}
+
       {/* Bottom toolbar — all controls in one row */}
       {bookPages.length > 0 && (
         <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex max-w-[calc(100vw-1rem)] flex-nowrap items-center justify-center gap-1.5 px-3 mb-[env(safe-area-inset-bottom)] md:bottom-4 md:gap-2 md:px-0">
@@ -363,7 +412,7 @@ export default function FlipBookPage() {
 
           <button
             onClick={goPrev}
-            className="flex items-center justify-center gap-2 rounded-full bg-surface-alt/90 hover:bg-surface-alt border border-border px-4 py-3 min-h-[44px] transition-colors md:px-3 md:py-2"
+            className="flex items-center justify-center gap-2 rounded-full bg-surface-alt/90 hover:bg-surface-alt border border-border px-4 py-3 min-h-[44px] transition-colors md:hidden"
             aria-label="Previous page"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -375,7 +424,7 @@ export default function FlipBookPage() {
 
           <button
             onClick={goNext}
-            className="flex items-center justify-center gap-2 rounded-full bg-surface-alt/90 hover:bg-surface-alt border border-border px-4 py-3 min-h-[44px] transition-colors md:px-3 md:py-2"
+            className="flex items-center justify-center gap-2 rounded-full bg-surface-alt/90 hover:bg-surface-alt border border-border px-4 py-3 min-h-[44px] transition-colors md:hidden"
             aria-label="Next page"
           >
             <ArrowRight className="w-4 h-4" />
@@ -411,6 +460,8 @@ export default function FlipBookPage() {
             page={zoomPage}
             total={bookPages.length}
             onClose={() => setZoomPage(null)}
+            onPrev={() => stepZoomOverlay(-1)}
+            onNext={() => stepZoomOverlay(1)}
           />
         </Suspense>
       )}

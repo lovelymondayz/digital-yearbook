@@ -34,6 +34,8 @@ interface FlipBookSceneProps {
   /** Ref forwarded to the 3D FlipBook instance. Owned by FlipBookPage, filled
    *  here, and used only for viewport-responsive book scaling. */
   scaleRef?: React.MutableRefObject<any>;
+  /** Desktop-only drag-to-pan: translates the camera rig on X/Y, never Z. */
+  panEnabled?: boolean;
 }
 
 /** Height for the current viewport breakpoint. */
@@ -55,6 +57,7 @@ function Book({
   controllerRef,
   zoomRef,
   scaleRef,
+  panEnabled = false,
 }: {
   pages: string[];
   textureManager?: PageTextureManager | null;
@@ -63,6 +66,7 @@ function Book({
   controllerRef?: React.MutableRefObject<FlipBookController | null>;
   zoomRef?: React.MutableRefObject<any>;
   scaleRef?: React.MutableRefObject<any>;
+  panEnabled?: boolean;
 }) {
   const clock = useMemo(() => new Clock(), []);
   const bookRef = useRef<FlipBook | null>(null);
@@ -72,6 +76,9 @@ function Book({
   const openedRef = useRef(false);
   // Camera and renderer from the Canvas (used for raycasting on page clicks).
   const { camera, gl } = useThree();
+  // Desktop pan offset in world units, applied to camera + target together so
+  // dolly zoom keeps working and Z never moves.
+  const panRef = useRef({ x: 0, y: 0 });
 
   const book = useMemo(() => {
     const instance = new FlipBook({
@@ -95,6 +102,9 @@ function Book({
   useEffect(() => {
     const onResize = () => {
       if (bookRef.current) applyResponsiveBookScale(bookRef.current);
+      // A viewport change re-centres the book: a stale pan would leave it
+      // hanging off the edge.
+      panRef.current = { x: 0, y: 0 };
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
@@ -203,15 +213,105 @@ function Book({
   const pickPageRef = useRef(pickPage);
   pickPageRef.current = pickPage;
 
-  // Centred zoom target: on every frame, force OrbitControls.target to the
-  // scene origin so the book is always the zoom centre — no drift to the
-  // left edge on resize or panning.
+  // Keep OrbitControls.target where the pan put it, and translate camera +
+  // target together so the book stays the zoom centre while panning. Z is
+  // never touched, so the book can move only along X and Y.
   useFrame(() => {
-    if (zoomRef && zoomRef.current) {
-      zoomRef.current.target.set(0, 0, 0);
-      zoomRef.current.update();
+    const controls = zoomRef?.current;
+    if (!controls) return;
+    const { x, y } = panRef.current;
+    const target = controls.target;
+    const dx = x - target.x;
+    const dy = y - target.y;
+    if (dx !== 0 || dy !== 0) {
+      // Move the whole rig: dolly distance (zoom) is preserved, rotation is
+      // disabled, and camera.position.z is left exactly as OrbitControls set it.
+      camera.position.x += dx;
+      camera.position.y += dy;
+      target.x = x;
+      target.y = y;
     }
+    controls.update();
   });
+
+  // Desktop drag-to-pan. Pointerdown on the canvas, tracking on window so the
+  // gesture survives leaving the canvas mid-drag.
+  useEffect(() => {
+    if (!panEnabled) {
+      panRef.current = { x: 0, y: 0 };
+      return;
+    }
+    const el = gl.domElement;
+    const LIMIT = { x: 4.5, y: 3 };
+    const DRAG_THRESHOLD = 6; // px — matches the click-to-zoom threshold in FlipBookPage
+
+    let dragging = false;
+    let moved = false;
+    let pointerId: number | null = null;
+    let start = { x: 0, y: 0 };
+    let base = { x: 0, y: 0 };
+
+    const clampPan = (v: number, limit: number) => Math.min(limit, Math.max(-limit, v));
+
+    const worldPerPixel = () => {
+      const controls = zoomRef?.current;
+      const distance = controls
+        ? camera.position.distanceTo(controls.target)
+        : camera.position.length();
+      const fov = ((camera as unknown as { fov?: number }).fov ?? 50) * (Math.PI / 180);
+      const visibleHeight = 2 * distance * Math.tan(fov / 2);
+      return visibleHeight / Math.max(el.clientHeight, 1);
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      // Mouse/pen only: touch drags belong to page flipping.
+      if (e.pointerType === "touch" || e.button !== 0) return;
+      dragging = true;
+      moved = false;
+      pointerId = e.pointerId;
+      start = { x: e.clientX, y: e.clientY };
+      base = { ...panRef.current };
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!dragging || e.pointerId !== pointerId) return;
+      const dx = e.clientX - start.x;
+      const dy = e.clientY - start.y;
+      if (!moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      moved = true;
+      const upp = worldPerPixel();
+      // Negative sign: the camera moves opposite the drag so the book follows
+      // the cursor (grab-and-move), not away from it.
+      panRef.current = {
+        x: clampPan(base.x - dx * upp, LIMIT.x),
+        y: clampPan(base.y + dy * upp, LIMIT.y),
+      };
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (pointerId !== null && e.pointerId !== pointerId) return;
+      dragging = false;
+      pointerId = null;
+    };
+
+    // Double-click re-centres the book.
+    const onDoubleClick = () => {
+      panRef.current = { x: 0, y: 0 };
+    };
+
+    el.addEventListener("pointerdown", onPointerDown);
+    el.addEventListener("dblclick", onDoubleClick);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
+    return () => {
+      el.removeEventListener("pointerdown", onPointerDown);
+      el.removeEventListener("dblclick", onDoubleClick);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+    };
+  }, [panEnabled, gl, camera, zoomRef]);
 
   // Expose next/prev to the shared controls and release the book on unmount.
   useEffect(() => {
@@ -249,6 +349,7 @@ export default function FlipBookScene({
   controllerRef,
   zoomRef,
   scaleRef,
+  panEnabled = false,
 }: FlipBookSceneProps) {
   const canvasRef = useRef<any>(null);
   // The caller owns this ref; FlipBookScene only forwards it to Book, which
@@ -285,7 +386,8 @@ export default function FlipBookScene({
         position={[5, 5, 5]}
       />
       {/* Rotation is disabled so the book can only be flipped, never orbited.
-          Zoom stays available on wheel/pinch. */}
+          Zoom stays available on wheel/pinch. Panning is handled by Book
+          itself (X/Y rig translate) so it cannot fight the target reset. */}
       <OrbitControls
         enableDamping
         enableRotate={false}
@@ -304,6 +406,7 @@ export default function FlipBookScene({
         controllerRef={controllerRef}
         zoomRef={zoomRef}
         scaleRef={scaleRef}
+        panEnabled={panEnabled}
       />
     </Canvas>
   );

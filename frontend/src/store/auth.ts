@@ -34,6 +34,28 @@ export const useAuthStore = create<AuthState>()(
  )
 );
 
+/**
+ * True when the JWT is missing, malformed, or already expired. Reads the `exp`
+ * claim only — no signature check, so it is a UI guard, not security. The
+ * backend still validates every token it receives.
+ */
+export function isAccessTokenExpired(token: string | null | undefined): boolean {
+  if (!token) return true;
+  try {
+    const part = token.split(".")[1];
+    if (!part) return true;
+    const b64 = part.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded)) as { exp?: number };
+    if (!payload?.exp) return false;
+    return payload.exp * 1000 <= Date.now();
+  } catch {
+    // Unparseable token: let the server decide rather than logging the user out
+    // on a decoding quirk.
+    return false;
+  }
+}
+
 interface UIState {
  theme: "light" | "dark";
  sidebarOpen: boolean;
